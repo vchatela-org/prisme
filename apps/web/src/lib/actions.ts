@@ -116,6 +116,67 @@ export async function saveEstimates(input: EstimatesInput): Promise<ActionResult
   return { ok: true, message: 'Re-scored.' };
 }
 
+const datesSchema = z.object({
+  id: z.string().min(1).max(200),
+  deadline: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable()
+    .optional(),
+  earliestStart: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable()
+    .optional(),
+});
+
+export type DatesInput = z.infer<typeof datesSchema>;
+
+/**
+ * Re-date an initiative — its deadline or its earliest start, and nothing else.
+ *
+ * A deadline is a hard external constraint and it moves: something slips, a
+ * supplier moves a date, a decision is taken. This is prisme's own field
+ * (docs/11-ownership.md), so editing it here is a write to prisme, not to the
+ * task tool — the anchor is updated by the reconciler on its next pass. `null`
+ * clears it. There is still no `due` date: that belongs to the task tool and a
+ * field for it would be prisme quietly taking ownership (ADR-0003).
+ *
+ * The schedule is recomputed by the API from the new dates; nothing is computed
+ * here (`apps/web/CLAUDE.md` non-negotiable 1).
+ */
+export async function saveDates(input: DatesInput): Promise<ActionResult> {
+  const parsed = datesSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      title: 'That is not a date',
+      description: 'A date is written as YYYY-MM-DD, or cleared.',
+    };
+  }
+
+  const body: Record<string, string | null> = {};
+  if (parsed.data.deadline !== undefined) body['deadline'] = parsed.data.deadline;
+  if (parsed.data.earliestStart !== undefined) body['earliestStart'] = parsed.data.earliestStart;
+
+  if (Object.keys(body).length === 0) return { ok: true, message: 'Nothing changed.' };
+
+  const result = await apiFetch({
+    path: `/initiatives/${encodeURIComponent(parsed.data.id)}`,
+    method: 'PATCH',
+    body,
+    schema: initiativeSchema,
+  });
+
+  if (!result.ok) return failed(result, 'this initiative');
+
+  revalidateInitiative(parsed.data.id);
+  // A deadline moves a marker and an earliest start moves the plan; the
+  // timeline shows both.
+  revalidatePath('/timeline');
+  return { ok: true, message: 'Dates saved.' };
+}
+
 const transitionSchema = z.object({
   id: z.string().min(1).max(200),
   to: z.enum(INITIATIVE_STATUSES),
