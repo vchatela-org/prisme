@@ -20,17 +20,23 @@ allowBuilds:
 #   postcss  — pulled in by Next.js. GHSA path traversal + XSS fixes.
 #   esbuild  — pulled in by drizzle-kit through the deprecated @esbuild-kit
 #              packages. Dev-time only, and drizzle-kit never runs in an image.
+#   cross-spawn — pulled in by eslint and typescript-eslint. Dev-time only.
 #
 # Delete an entry once the parent ships a version that no longer needs it.
 overrides:
   postcss: '>=8.5.23'
   esbuild: '>=0.25.12'
-  # GHSA-g3hv-75wg-m249 (moderate, DoS via globparts amplification).
-  # Every parent — eslint 10.14.0, @eslint/config-array 0.23.5,
-  # @typescript-eslint/typescript-estree 8.72.1 — still asks for ^10.2.x,
-  # and 11.0.1 is the first patched version. Lint, typecheck, test and
-  # build are green with it; delete once a parent admits 11.
-  minimatch: '>=11.0.1'
+  # GHSA-ghv9-86vm-4v8m (critical, Windows command injection in batch
+  # spawning). eslint and typescript-eslint still ask for ^7.0.x; 7.1.0 is
+  # the first patched version. Dev-only — nothing in an image runs it.
+  cross-spawn: '>=7.1.0 <8.0.0'
+  # GHSA-cf2h-pxjq-68xw (high, quadratic compile time) and
+  # GHSA-g3hv-75wg-m249 (moderate, DoS via globparts amplification). Every
+  # parent — eslint, @eslint/config-array,
+  # @typescript-eslint/typescript-estree — still asks for an earlier 10.x/11.x,
+  # and 11.0.7 is the first patched version for the newer advisory. Lint,
+  # typecheck, test and build are green with it; delete once a parent admits 11.
+  minimatch: '>=11.0.7'
 
 patchedDependencies:
   '@radix-ui/react-radio-group@1.4.7': patches/@radix-ui__react-radio-group@1.4.7.patch
