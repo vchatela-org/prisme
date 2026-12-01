@@ -43,6 +43,13 @@ set a deadline, read it back from the database; clear it, read back null; set an
 read it back. The one harness check that fails (`an expired token → 401`) fails on `main` too and is
 outside this change.
 
+The required `dependency audit` was red on arrival, on a lockfile identical to `main`: two
+advisories (`cross-spawn`, critical; `minimatch`, high) were published after `main`'s last green run.
+Both are dev-only under eslint and both have patches, so they are pinned forward in
+`pnpm-workspace.yaml` (`cross-spawn` to 7.1.x, `minimatch` to ≥11.0.7) with the reason beside them
+— not waived. An acceptance entry would have been refused anyway: ADR-0043 excludes a critical
+advisory.
+
 ## Privacy
 
 Fixtures only. The entry names no real initiative, date or host. No screenshots committed.
