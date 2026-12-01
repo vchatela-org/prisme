@@ -7,6 +7,7 @@ import { EstimateEditor } from '@/components/estimate-editor';
 import { KeyResultHintNote } from '@/components/key-result-hint';
 import { StatusMenu } from '@/components/status-menu';
 import { ConvertToKeyResult } from './convert-to-key-result';
+import { DateFieldEditor } from './date-field-editor';
 import { DependencyEditor } from './dependency-editor';
 import { apiFetch } from '@/lib/api';
 import {
@@ -215,11 +216,19 @@ export default async function InitiativePage({ params }: { params: Promise<{ id:
 
       <Section
         title="Dates"
-        description="prisme writes a deadline, which is a constraint. It never writes a due date, which is a plan — that belongs to the task tool (ADR-0003)."
+        description="A deadline and an earliest start are prisme’s to set: the first is a hard constraint, the second a floor for scheduling. Its plan follows them. prisme never writes a due date, which belongs to the task tool (ADR-0003)."
       >
-        <dl className="grid gap-4 sm:grid-cols-2">
-          <Field label="Deadline" value={data.deadline} hint="A hard external constraint." />
-          <Field
+        <div className="grid gap-4 sm:grid-cols-2">
+          <DateFieldEditor
+            id={data.id}
+            field="deadline"
+            label="Deadline"
+            value={data.deadline}
+            hint="A hard external constraint. Clear it when there is none."
+          />
+          <DateFieldEditor
+            id={data.id}
+            field="earliestStart"
             label="Earliest start"
             value={data.earliestStart}
             hint="Nothing can be scheduled before this."
@@ -234,7 +243,7 @@ export default async function InitiativePage({ params }: { params: Promise<{ id:
             value={data.plannedEnd}
             hint="Computed by the schedule engine. Read-only everywhere."
           />
-        </dl>
+        </div>
       </Section>
 
       <Section title="Score" description="How the number was reached, and how it has moved.">
@@ -400,9 +409,9 @@ export default async function InitiativePage({ params }: { params: Promise<{ id:
 function Field({ label, value, hint }: { label: string; value: string | null; hint: string }) {
   return (
     <div className="flex flex-col gap-1">
-      <dt className="text-xs text-ink-secondary">{label}</dt>
-      <dd className="text-sm text-ink tabular-nums">{value ?? '—'}</dd>
-      <p className="text-xs text-ink-muted">{hint}</p>
+      <span className="text-sm font-medium text-ink">{label}</span>
+      <span className="text-sm text-ink tabular-nums">{value ?? '—'}</span>
+      <p className="text-xs text-ink-secondary">{hint}</p>
     </div>
   );
 }
