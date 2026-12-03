@@ -60,6 +60,15 @@ taken on its word.
   `/release` §3–§6, then remove the pending row from `STATUS.md`.
 - No `ignore:` entry proposed for `.github/dependabot.yml`.
 
+## Postscript, 2026-12-03
+
+The wave merged on 2026-12-02, and `v0.26.1` was cut that day on `1a2d37a`, the merge of #249. It
+has its GitHub Release, and #253 records it under *Releases*. The scheduled run of 2026-12-03 found
+no Dependabot pull request open and nothing on `main` since the tag. It therefore dropped the
+pending `v0.26.1` row this entry had added to `STATUS.md`, so that merging this pull request cannot
+bring back a version that already exists as "pending, unborn". The obligation is met, and this
+pull request no longer touches `STATUS.md`.
+
 ## Specs touched
 
 none.
