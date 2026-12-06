@@ -90,11 +90,17 @@ RUN PNPM_CONFIG_ALLOW_UNUSED_PATCHES=true pnpm deploy --filter @prisme/api --pro
 # A newer build of the same tag has it. The tag itself is what Dependabot tracks,
 # so the digest below is only ever the tag's current index.
 #
+# Digest refreshed 2026-12-06: the previous one shipped libssl3t64
+# 3.5.9-1~deb13u1, which Trivy reports as CVE-2026-107494 (QUIC frame-queueing
+# DoS) and CVE-2026-124709 (QUIC stream memory-leak DoS), both HIGH and both
+# fixed in 3.5.10-1~deb13u1. A newer build of the same tag carries it. The tag
+# itself is unchanged.
+#
 # nodejs26 to match the builder's major version (ADR-0023). A runtime on a
 # different major than the one the code was compiled and type-checked against is
 # a difference nothing in CI would catch.
 # ---------------------------------------------------------------------------
-FROM gcr.io/distroless/nodejs26-debian13:nonroot@sha256:a84242e747fbb5aaaa0180c273b6f7130ca34b3300082192ef58eea96089eb3c AS runtime
+FROM gcr.io/distroless/nodejs26-debian13:nonroot@sha256:856db4bb580bcae43603aeba041fb63ed778add6d65a48a09dcdf6005a271b2c AS runtime
 
 WORKDIR /app
 
