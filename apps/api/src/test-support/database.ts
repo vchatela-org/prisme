@@ -3,6 +3,7 @@
 // configuration going through `@prisme/config`, and a test harness choosing its
 // own database is not application configuration.
 import process from 'node:process';
+import { setTimeout as delay } from 'node:timers/promises';
 import postgres from 'postgres';
 import { createDatabase, loadMigrations, runMigrations } from '@prisme/db';
 
@@ -153,6 +154,36 @@ const TABLES = [
   'selection_setting',
 ] as const;
 
+/** PostgreSQL's `deadlock detected` (SQLSTATE 40P01). */
+const DEADLOCK_DETECTED = '40P01';
+
+/*
+ * `truncate` takes an AccessExclusiveLock on every table in one statement, and
+ * it takes them in the order `TABLES` lists. A query already in flight — a
+ * connection returning to the pool from the previous test, a reconciler pass
+ * still settling — takes its own locks in the order its plan chose. When the
+ * two orders meet head-on, PostgreSQL aborts one of them with 40P01 rather than
+ * letting them wait forever, and the suite sees `deadlock detected` from a
+ * helper that has nothing wrong with it.
+ *
+ * The reset is idempotent and an aborted `truncate` leaves nothing behind, so
+ * retrying it once the other transaction has finished is the whole repair. A
+ * handful of short, exponentially spaced attempts covers a query that is
+ * milliseconds from done; anything else is the test's to see, at the original
+ * error rather than at a deadline of ours.
+ */
+const RESET_ATTEMPTS = 5;
+const RESET_BACKOFF_MS = 25;
+
+function isDeadlock(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error as { code?: unknown }).code === DEADLOCK_DETECTED
+  );
+}
+
 export async function openTestDatabase(): Promise<TestDatabase> {
   const url = testDatabaseUrl();
   if (url === undefined) {
@@ -208,8 +239,20 @@ export async function openTestDatabase(): Promise<TestDatabase> {
        * One statement listing every table, so foreign keys are satisfied
        * without `cascade` — `cascade` would silently empty a table nobody
        * listed, which is how a new table quietly escapes the reset.
+       *
+       * Retried on 40P01 for the reason `RESET_ATTEMPTS` records: a query in
+       * flight can hold a lock in the opposite order and PostgreSQL resolves
+       * that by aborting the `truncate`. Nothing it did survives the abort.
        */
-      await owner`truncate ${owner(TABLES as unknown as string[])} restart identity`;
+      for (let attempt = 1; ; attempt += 1) {
+        try {
+          await owner`truncate ${owner(TABLES as unknown as string[])} restart identity`;
+          break;
+        } catch (error) {
+          if (!isDeadlock(error) || attempt >= RESET_ATTEMPTS) throw error;
+          await delay(RESET_BACKOFF_MS * 2 ** (attempt - 1));
+        }
+      }
 
       /*
        * `write_switch` is reset rather than truncated (W14).
