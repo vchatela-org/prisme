@@ -48,6 +48,15 @@ the subagent's word for it.
   `/release` §3–§6, then remove the pending row from `STATUS.md`.
 - No `ignore:` entry proposed for `.github/dependabot.yml`.
 
+## Postscript, 2026-12-08
+
+#257 merged on 2026-12-07, and `v0.26.3` was cut on its merge commit `8760b5b`. It has its GitHub
+Release, and both images are in GHCR. The scheduled run of 2026-12-08 found the version already
+existing. It therefore dropped the pending `v0.26.3` row this entry had added to `STATUS.md`, so
+that merging this pull request cannot bring back a version that exists as "pending, unborn". The
+obligation is met. The register row for the cut version rides that run's own pull request
+(`P0-2026-12-08-dependabot-wave.md`), and this pull request no longer touches `STATUS.md`.
+
 ## Specs touched
 
 none.
