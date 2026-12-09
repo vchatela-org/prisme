@@ -39,6 +39,15 @@ updates:
     schedule:
       interval: weekly
 
+  # Not an image anyone builds: the FROM line of this Dockerfile is where the
+  # gitleaks version lives, so a PR here is the gitleaks bump for privacy.yml.
+  - package-ecosystem: docker
+    directory: /.github/tools/gitleaks
+    cooldown:
+      default-days: 2
+    schedule:
+      interval: weekly
+
   # docker-compose.yml is local development only, but its postgres image is
   # digest-pinned like every other image, and this keeps that digest current.
   # The same image in ci.yml's `services:` block is not read by any ecosystem:

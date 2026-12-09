@@ -71,13 +71,13 @@ jobs:
       # The official gitleaks ACTION refuses to run for organization accounts
       # without a paid licence key, so it had never once succeeded here. The
       # scanner itself is free: run the binary and skip the wrapper.
-      # Pinned deliberately — Dependabot does not watch this, so bump it by hand.
-      # The archive is checked against the release's own checksums file.
+      # The version is the tag in .github/tools/gitleaks/Dockerfile, which exists
+      # so Dependabot bumps it; the archive is checked against the release's own
+      # checksums file.
       - name: Install gitleaks
-        env:
-          # renovate: datasource=github-releases depName=gitleaks/gitleaks
-          GITLEAKS_VERSION: 8.30.1
         run: |
+          GITLEAKS_VERSION=$(sed -nE 's/^FROM [^:]+:v([0-9.]+)@.*/\1/p' .github/tools/gitleaks/Dockerfile)
+          test -n "${GITLEAKS_VERSION}" || { echo "no gitleaks version in .github/tools/gitleaks/Dockerfile" >&2; exit 1; }
           base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
           archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
           curl -sSfLO "${base}/${archive}"
@@ -113,13 +113,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Same version source as the `gitleaks` job above, so the two cannot drift.
       - name: Install gitleaks
-        env:
-          # Kept in step with the `gitleaks` job above. Dependabot does not watch
-          # this, so both move by hand, together.
-          # renovate: datasource=github-releases depName=gitleaks/gitleaks
-          GITLEAKS_VERSION: 8.30.1
         run: |
+          GITLEAKS_VERSION=$(sed -nE 's/^FROM [^:]+:v([0-9.]+)@.*/\1/p' .github/tools/gitleaks/Dockerfile)
+          test -n "${GITLEAKS_VERSION}" || { echo "no gitleaks version in .github/tools/gitleaks/Dockerfile" >&2; exit 1; }
           base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
           archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
           curl -sSfLO "${base}/${archive}"
