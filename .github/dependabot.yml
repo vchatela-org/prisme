@@ -38,3 +38,14 @@ updates:
       default-days: 2
     schedule:
       interval: weekly
+
+  # docker-compose.yml is local development only, but its postgres image is
+  # digest-pinned like every other image, and this keeps that digest current.
+  # The same image in ci.yml's `services:` block is not read by any ecosystem:
+  # when this opens a PR, copy the new digest there too so local and CI agree.
+  - package-ecosystem: docker-compose
+    directory: /
+    cooldown:
+      default-days: 2
+    schedule:
+      interval: weekly
