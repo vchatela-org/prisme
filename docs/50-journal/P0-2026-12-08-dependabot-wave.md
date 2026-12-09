@@ -65,6 +65,14 @@ per-PR contract that CI cannot run, and then posted the green comment the skill'
   `/release` §3–§6, then remove the pending row from `STATUS.md`.
 - No `ignore:` entry proposed for `.github/dependabot.yml`.
 
+## Postscript, 2026-12-09
+
+The wave merged (#260 and #261 at 00:17–00:23 UTC, #263 at 00:54), and `v0.26.4` was cut on #263's
+merge commit `8d71ea3` at 01:00. Both images are in GHCR, and the GitHub Release was published on
+2026-12-09. The pending `v0.26.4` row this entry added to `STATUS.md` is therefore replaced by the
+cut row, so merging this pull request cannot bring back a version that exists as "pending,
+unborn". The obligation is met; the deployment's pin remains its own pull request.
+
 ## Specs touched
 
 none.
