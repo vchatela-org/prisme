@@ -96,11 +96,16 @@ RUN PNPM_CONFIG_ALLOW_UNUSED_PATCHES=true pnpm deploy --filter @prisme/api --pro
 # fixed in 3.5.10-1~deb13u1. A newer build of the same tag carries it. The tag
 # itself is unchanged.
 #
+# Digest refreshed 2026-12-12: the previous one shipped libc6 2.41-12+deb13u5,
+# which Trivy reports as CVE-2026-136270 (HIGH; the OUTPUT_CHARSET environment
+# variable is not sanitized before it is used), fixed in 2.41-12+deb13u6. A
+# newer build of the same tag carries it. The tag itself is unchanged.
+#
 # nodejs26 to match the builder's major version (ADR-0023). A runtime on a
 # different major than the one the code was compiled and type-checked against is
 # a difference nothing in CI would catch.
 # ---------------------------------------------------------------------------
-FROM gcr.io/distroless/nodejs26-debian13:nonroot@sha256:856db4bb580bcae43603aeba041fb63ed778add6d65a48a09dcdf6005a271b2c AS runtime
+FROM gcr.io/distroless/nodejs26-debian13:nonroot@sha256:98f3e55809fbef854a14bbcfc7a83e70906ff818643b60ff1c997a1c9ff49ac9 AS runtime
 
 WORKDIR /app
 
