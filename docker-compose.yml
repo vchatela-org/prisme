@@ -13,7 +13,7 @@ services:
   postgres:
     # Stock image, no operator, no extension beyond pgcrypto — the same shape as
     # the target cluster (docs/15-runtime.md §3), so local and deployed agree.
-    image: postgres:17-alpine
+    image: postgres:17-alpine@sha256:cc4e2396139bef278ab10859a6c70354cdf388d845381a01ca0aadce12f104c0
     environment:
       POSTGRES_USER: prisme
       POSTGRES_PASSWORD: prisme
