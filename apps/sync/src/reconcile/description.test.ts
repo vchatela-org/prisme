@@ -12,13 +12,19 @@ describe('the managed-fields marker', () => {
   it('names the fields prisme controls, where someone would otherwise change them', () => {
     const line = managedLine('https://prisme.example', 'init-001');
 
-    expect(line).toContain('https://prisme.example/initiatives/init-001');
+    expect(line).toContain('https://prisme.example/initiative/init-001');
     expect(line).toContain('title, priority, deadline, label');
     expect(isManagedLine(line)).toBe(true);
   });
 
+  it('links to the page route, not the API collection', () => {
+    // `/initiatives/:id` is the API's path and has no web page: a backlink that
+    // names it is a 404 in the human's task tool.
+    expect(managedLine('https://prisme.example', 'init-001')).not.toContain('/initiatives/');
+  });
+
   it('does not double the slash when the base URL already ends in one', () => {
-    expect(managedLine('https://prisme.example/', 'init-001')).toContain('example/initiatives/');
+    expect(managedLine('https://prisme.example/', 'init-001')).toContain('example/initiative/');
   });
 });
 
