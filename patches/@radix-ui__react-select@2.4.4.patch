@@ -1,8 +1,8 @@
 diff --git a/dist/index.js b/dist/index.js
-index 06d9d5060b10358369b63a2843764be45be9abe9..30b6d8ce8a2203583123824e9cc796fcd450588e 100644
+index 5a8fb68c8c1fc049eabb615938bcf20c2ae9f2e8..49e5a75cb99653b17602978d74b3fa5d77b728bb 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -318,7 +318,7 @@ var SelectValue = /* @__PURE__ */ React.forwardRef(
+@@ -340,7 +340,7 @@ var SelectValue = /* @__PURE__ */ React.forwardRef(
          ...valueProps,
          asChild: showPlaceholder ? false : valueProps.asChild,
          ref: composedRefs,
@@ -11,9 +11,9 @@ index 06d9d5060b10358369b63a2843764be45be9abe9..30b6d8ce8a2203583123824e9cc796fc
          children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(React.Fragment, { children: showPlaceholder ? placeholder : children }, showPlaceholder ? "placeholder" : "value")
        }
      );
-@@ -1191,7 +1191,7 @@ var SelectBubbleInput = /* @__PURE__ */ React.forwardRef(
-         form,
-         onChange: (event) => onValueChange(event.target.value),
+@@ -1261,7 +1261,7 @@ var SelectBubbleInput = /* @__PURE__ */ React.forwardRef(
+           }
+         },
          ...props,
 -        style: { ...import_react_visually_hidden.VISUALLY_HIDDEN_STYLES, ...props.style },
 +        className: [props.className, "prisme-visually-hidden"].filter(Boolean).join(" "),
@@ -21,10 +21,10 @@ index 06d9d5060b10358369b63a2843764be45be9abe9..30b6d8ce8a2203583123824e9cc796fc
          defaultValue: selectValue,
          children: [
 diff --git a/dist/index.mjs b/dist/index.mjs
-index d3c861eeb58b610e8fed2eadf48a39a4de7efdac..77bd98382596b1653228cafbb926437ad8dcc26a 100644
+index 99ae66646d3e9b2686cc959b40c44d8c37d0212d..9c829c890669bb885827c575fd708e0062b50f11 100644
 --- a/dist/index.mjs
 +++ b/dist/index.mjs
-@@ -248,7 +248,7 @@ var SelectValue = /* @__PURE__ */ React.forwardRef(
+@@ -270,7 +270,7 @@ var SelectValue = /* @__PURE__ */ React.forwardRef(
          ...valueProps,
          asChild: showPlaceholder ? false : valueProps.asChild,
          ref: composedRefs,
@@ -33,9 +33,9 @@ index d3c861eeb58b610e8fed2eadf48a39a4de7efdac..77bd98382596b1653228cafbb926437a
          children: /* @__PURE__ */ jsx(React.Fragment, { children: showPlaceholder ? placeholder : children }, showPlaceholder ? "placeholder" : "value")
        }
      );
-@@ -1121,7 +1121,7 @@ var SelectBubbleInput = /* @__PURE__ */ React.forwardRef(
-         form,
-         onChange: (event) => onValueChange(event.target.value),
+@@ -1191,7 +1191,7 @@ var SelectBubbleInput = /* @__PURE__ */ React.forwardRef(
+           }
+         },
          ...props,
 -        style: { ...VISUALLY_HIDDEN_STYLES, ...props.style },
 +        className: [props.className, "prisme-visually-hidden"].filter(Boolean).join(" "),
