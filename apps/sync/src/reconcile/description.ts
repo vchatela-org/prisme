@@ -26,11 +26,15 @@ const KEY_RESULT_MARKER = `${MARKER_PREFIX}${KEY_RESULT_MANAGED_FIELDS.join(', '
  * The line prisme writes.
  *
  * The URL is prisme's own base URL and the initiative's id — prisme data, not
- * instance data from either tool.
+ * instance data from either tool. The path is the *web* route, `/initiative/:id`
+ * (singular): the `/initiatives` collection is the API's, and a backlink that
+ * names it lands on Next's 404. The two are easy to confuse because every other
+ * reference to an initiative in this repository — `apiFetch`, the actions — is
+ * the plural API path.
  */
 export function managedLine(baseUrl: string, initiativeId: InitiativeId): string {
   const base = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
-  return `${base}/initiatives/${initiativeId} · ${MARKER}`;
+  return `${base}/initiative/${initiativeId} · ${MARKER}`;
 }
 
 /** The line prisme writes on a key result's anchor: its objective's page, and its marker. */
