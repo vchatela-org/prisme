@@ -70,6 +70,14 @@ runs every fifteen minutes, so daily is current with days to spare; and the refr
 document tool for the declared-duration tier, which is a query worth making about once a day rather
 than ninety-six times.
 
+**On a full pass it runs before the plan, not after it.** The task tool's full sync returns the
+**active** view: a task that has been completed leaves it exactly as a deleted one does. The planner
+cannot tell the two apart from the snapshot alone, so it reads `completion_history` — the same
+history the refresh writes — to recognise a finished anchor, key result's task or objective task as
+completion rather than as a reference that vanished. Run after the plan, the refresh recorded those
+completions one pass too late, and the drift gauge that counts what the incremental feed never
+mentioned kept reporting a finished task as drift until the next full pass.
+
 **It fetches the trailing window before it materialises.** Re-attributing `completion_history`
 alone kept the weeks current with a history nothing added to between backfills, so the balance was
 frozen at the last one. The refresh now reads `[min(cursor end, now − window), now)` from the task

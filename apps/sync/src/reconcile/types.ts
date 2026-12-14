@@ -167,6 +167,18 @@ export function locationKey(projectId: string, sectionId?: string): string {
  */
 export interface ObservedState {
   readonly tasks: readonly ExternalTask[];
+  /**
+   * External ids the full view no longer returns, but which prisme knows were
+   * **completed** in the task tool.
+   *
+   * A completed task leaves the tool's active view, exactly as a deleted one
+   * does, so `tasks` alone cannot tell the two apart — and they demand opposite
+   * answers. A completed anchor is work that finished and moves its initiative
+   * to `review`; a deleted one must never be recreated. This set is the fact
+   * that resolves the ambiguity, read from prisme's own completion history
+   * (`completion_history`) rather than guessed. Absent means none are known.
+   */
+  readonly completedTaskIds?: ReadonlySet<string> | undefined;
 }
 
 export type ActionTag = 'create' | 'adopt' | 'update' | 'skip' | 'review' | 'conflict';

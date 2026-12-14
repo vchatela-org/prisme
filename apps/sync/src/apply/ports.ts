@@ -118,6 +118,16 @@ export interface ReconcilerStore {
   loadLastApplied(): Promise<LastAppliedIndex>;
   loadCursor(): Promise<SyncCursor>;
   saveCursor(cursor: SyncCursor): Promise<void>;
+  /**
+   * Which of these external tasks prisme has recorded as **completed**.
+   *
+   * The task tool's full sync returns the active view, so a completed task
+   * leaves it exactly as a deleted one does; this is the fact that tells the
+   * planner which of the two it is looking at. Read from prisme's own
+   * `completion_history`, which the capacity refresh and the backfill fill —
+   * never fetched again on the hot path, and never a write.
+   */
+  loadCompletedTaskIds(externalIds: readonly string[]): Promise<ReadonlySet<string>>;
 
   /** Binds an existing external object to an entity. **Creates nothing outward.** */
   bindExternalRef(input: BindRefInput): Promise<void>;

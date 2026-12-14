@@ -452,6 +452,24 @@ export function createPostgresStore(
           updated_at = now()`;
     },
 
+    /**
+     * Which of these tasks prisme has recorded as completed.
+     *
+     * A task that has been completed leaves the task tool's active view, so the
+     * planner cannot tell it from a deleted one. `completion_history` is where
+     * prisme already keeps the answer, written by the capacity refresh and the
+     * backfill; this reads it, one indexed lookup per absent id, and nothing
+     * else. An empty input is answered without a query.
+     */
+    async loadCompletedTaskIds(externalIds: readonly string[]): Promise<ReadonlySet<string>> {
+      if (externalIds.length === 0) return new Set<string>();
+      const rows = await client<{ external_task_id: string }[]>`
+        select distinct external_task_id
+        from completion_history
+        where external_task_id = any (${externalIds as string[]}::text[])`;
+      return new Set(rows.map((row) => row.external_task_id));
+    },
+
     async bindExternalRef(input: BindRefInput): Promise<void> {
       await client.begin(async (tx: Tx) => {
         await tx`

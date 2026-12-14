@@ -86,7 +86,7 @@ import { createObjectiveSuccessStore } from './objective-success/store.js';
 import { createObjectiveWindowStore } from './objective-windows/store.js';
 import { createObjectivePageStore } from './objective-pages/store.js';
 import { createPostgresStore } from './state/postgres.js';
-import { reconcile } from './run.js';
+import { isFullPassDue, reconcile } from './run.js';
 import { shouldRunNow } from './window.js';
 
 /** sysexits-ish: 0 done, 75 temporarily unavailable (lock held), 1 failed. */
@@ -637,9 +637,88 @@ async function main(): Promise<number> {
         }
       }
 
+      const store = createPostgresStore(database.client, { timezone: config.timezone });
+      const fullPass = isFullPassDue((await store.loadCursor()).lastFullPassAt, new Date());
+
+      /*
+       * The bounded capacity refresh runs **before** the plan on a full pass,
+       * not after it.
+       *
+       * Two reasons, and the second is what makes the drift gauge mean what
+       * docs/15-runtime.md §5 says it means. It keeps `capacity_week` current
+       * (the reason it existed first), and it **records the trailing window's
+       * completions into `completion_history` before the reconciler plans**.
+       * A completed task leaves the task tool's active view exactly as a
+       * deleted one does, so the plan can only recognise a finished anchor as
+       * finished if that history is already current. Run after the plan, it
+       * left the pass measuring drift against a history missing the very
+       * completions the incremental feed never mentioned — the repair arrived
+       * one pass too late, and the gauge sat non-zero until the next full pass.
+       *
+       * Full passes only, because the window the view reads is four weeks and a
+       * pass runs every fifteen minutes: daily is current with days to spare,
+       * and it keeps the declared-duration read this can make to about once a
+       * day. **It writes prisme's own tables and writes to no API** — it reads
+       * the completion history and nothing more — so with the write freeze on,
+       * which is the state of every instance until the first outward write is
+       * authorised, this still runs. A failure here does **not** fail the pass:
+       * a red CronJob over a capacity write would page somebody about the wrong
+       * thing, and the plan still runs on whatever history is already stored.
+       */
+      if (mode === 'apply' && fullPass) {
+        try {
+          const refreshed = await refreshCapacity({
+            store: createBackfillStore(database.client),
+            // The read path, and only it: the refresh records the trailing
+            // window's completions into prisme's own history before it
+            // re-materialises, so the balance stops depending on somebody
+            // re-running the backfill. No writer is reachable from here.
+            taskClient: createTaskToolClient({
+              token: config.tasktoolApiToken as string,
+              baseUrl: config.tasktoolBaseUrl,
+              transport,
+              metrics: connectorMetrics,
+            }),
+            docClient: createDocToolClient({
+              token: config.doctoolApiToken as string,
+              baseUrl: config.doctoolBaseUrl,
+              bindings: await readBindings(database.client),
+              transport,
+              metrics: connectorMetrics,
+            }),
+            ...(config.doctoolDurationProperty === undefined
+              ? {}
+              : { durationProperty: config.doctoolDurationProperty }),
+            defaultMinutes: config.capacity.defaultTaskMinutes,
+            weeks: config.capacity.windowWeeks,
+            now: new Date(),
+          });
+          logger.info('capacity refreshed', {
+            ...(refreshed.fetched === undefined ? {} : { fetched: refreshed.fetched }),
+            ...(refreshed.fromLogOnly === undefined
+              ? {}
+              : { fromActivityLogOnly: refreshed.fromLogOnly }),
+            ...(refreshed.taskToolUnread === undefined
+              ? {}
+              : { taskToolUnread: refreshed.taskToolUnread }),
+            weeks: refreshed.weeks,
+            attributed: refreshed.attributed,
+            documentToolRead: refreshed.documentToolRead,
+            ...(refreshed.documentToolUnread === undefined
+              ? {}
+              : { documentToolUnread: refreshed.documentToolUnread }),
+          });
+        } catch (error: unknown) {
+          logger.error('capacity refresh failed', { error });
+        }
+      }
+
       const result = await reconcile({
         mode,
-        store: createPostgresStore(database.client, { timezone: config.timezone }),
+        store,
+        // The same decision the reconcile function would take from the cursor;
+        // passing it keeps the refresh above and the pass in agreement.
+        ...(fullPass ? { full: true } : {}),
         taskClient: createTaskToolClient({
           token: config.tasktoolApiToken as string,
           baseUrl: config.tasktoolBaseUrl,
@@ -701,81 +780,7 @@ async function main(): Promise<number> {
         logger.error('objective pages could not be read', { error });
       }
 
-      /*
-       * The bounded capacity refresh — the last step of a **full** pass, and
-       * the reason the balance view stops going stale.
-       *
-       * `capacity_week` used to be materialised only by `prisme-sync backfill
-       * --from <date>`, a command a person runs, so the declared-against-
-       * observed chart read correctly on the day of the backfill and drifted
-       * from then on while still naming `capacity_week` as its source. This
-       * keeps the trailing window current — and since ADR-0032 it reads that
-       * window's completions from the task tool first, because re-materialising
-       * a history nothing had added to since the backfill was current in name
-       * only.
-       *
-       * **Full passes only**, because the window the view reads is four weeks
-       * and a pass runs every fifteen minutes: daily is current with days to
-       * spare, and it keeps the declared-duration read this can make to about
-       * once a day. **It writes prisme's own tables and writes to no API** — it
-       * reads the completion history and nothing more — so with
-       * the write freeze on, which is the state of every instance until the
-       * first outward write is authorised, this still runs. The chart has to
-       * work during the read-only phase; that is the phase it is for.
-       *
-       * A failure here does **not** fail the pass. The reconciler's job is
-       * anchors and it has done it; a red CronJob over a capacity write would
-       * page somebody about the wrong thing, and the staleness is visible where
-       * it matters — the balance view says which record it read and how far its
-       * coverage reaches.
-       */
       if (mode === 'apply' && result.full) {
-        try {
-          const refreshed = await refreshCapacity({
-            store: createBackfillStore(database.client),
-            // The read path, and only it: the refresh records the trailing
-            // window's completions into prisme's own history before it
-            // re-materialises, so the balance stops depending on somebody
-            // re-running the backfill. No writer is reachable from here.
-            taskClient: createTaskToolClient({
-              token: config.tasktoolApiToken as string,
-              baseUrl: config.tasktoolBaseUrl,
-              transport,
-              metrics: connectorMetrics,
-            }),
-            docClient: createDocToolClient({
-              token: config.doctoolApiToken as string,
-              baseUrl: config.doctoolBaseUrl,
-              bindings: await readBindings(database.client),
-              transport,
-              metrics: connectorMetrics,
-            }),
-            ...(config.doctoolDurationProperty === undefined
-              ? {}
-              : { durationProperty: config.doctoolDurationProperty }),
-            defaultMinutes: config.capacity.defaultTaskMinutes,
-            weeks: config.capacity.windowWeeks,
-            now: new Date(),
-          });
-          logger.info('capacity refreshed', {
-            ...(refreshed.fetched === undefined ? {} : { fetched: refreshed.fetched }),
-            ...(refreshed.fromLogOnly === undefined
-              ? {}
-              : { fromActivityLogOnly: refreshed.fromLogOnly }),
-            ...(refreshed.taskToolUnread === undefined
-              ? {}
-              : { taskToolUnread: refreshed.taskToolUnread }),
-            weeks: refreshed.weeks,
-            attributed: refreshed.attributed,
-            documentToolRead: refreshed.documentToolRead,
-            ...(refreshed.documentToolUnread === undefined
-              ? {}
-              : { documentToolUnread: refreshed.documentToolUnread }),
-          });
-        } catch (error: unknown) {
-          logger.error('capacity refresh failed', { error });
-        }
-
         /*
          * The adoption scan, once a day (G9). It ran only when somebody ran
          * `prisme-sync adopt --plan`, so a task labelled in the task tool, or a

@@ -459,4 +459,35 @@ describe('a key result kept under a sub-objective (ADR-0039)', () => {
     expect(result.counts.create).toBe(0);
     expect(result.actions[0]?.tag).toBe('review');
   });
+
+  it('is a skip, not a review, when its task was completed in the task tool', () => {
+    // A completed task leaves the active view; the completion history is what
+    // stops it being read as vanished on every pass.
+    const result = plan(
+      withKeyResults([keyResultOf({ externalAnchorId: 'task-kr' })]),
+      { tasks: [], completedTaskIds: new Set(['task-kr']) },
+      new Map(),
+      CONFIG,
+    );
+
+    expect(result.actions).toHaveLength(1);
+    expect(result.actions[0]).toMatchObject({
+      tag: 'skip',
+      subject: 'key_result',
+      externalId: 'task-kr',
+    });
+    expect(result.actions[0]?.detail).toContain('completed in the task tool');
+  });
+
+  it('gives no new task beneath an objective’s task that was completed', () => {
+    const result = plan(
+      withKeyResults([keyResultOf()]),
+      { tasks: [], completedTaskIds: new Set([OBJECTIVE_TASK]) },
+      new Map(),
+      CONFIG,
+    );
+
+    expect(result.counts.create).toBe(0);
+    expect(result.actions[0]).toMatchObject({ tag: 'skip', subject: 'key_result' });
+  });
 });
