@@ -209,3 +209,81 @@ describe('the observed state', () => {
     expect(taskOf().externalId).toBe('task-0001');
   });
 });
+
+describe('a task that left the active view', () => {
+  /** A full view in which nothing is active: every referenced task has gone. */
+  const EMPTY_FULL_SYNC = { sync_token: 'sync-token-0002', full_sync: true, items: [] };
+
+  function passWith(overrides: {
+    readonly status: 'review' | 'now';
+    readonly completed: readonly string[];
+  }) {
+    const store = createRecordingStore(
+      desiredOf([anchorOf({ externalAnchorId: 'task-0001', status: overrides.status })]),
+      new Map(),
+      { taskToolToken: 'sync-token-0001', lastFullPassAt: new Date('2026-09-17T08:00:00Z') },
+      new Set(overrides.completed),
+    );
+    const recorded = createRecordedTaskToolClient({
+      fullSync: EMPTY_FULL_SYNC,
+      incrementalSync: { sync_token: 'sync-token-0002', items: [] },
+    });
+    const writer = createRecordingWriter();
+    return {
+      store,
+      writer,
+      options: {
+        mode: 'apply' as const,
+        store,
+        taskClient: recorded.client,
+        writer: writer.writer,
+        writeEnabled: true,
+        createThreshold: 0,
+        baseUrl: CONFIG.baseUrl,
+        runId: 'run-0001',
+        now: () => NOW,
+      },
+    };
+  }
+
+  it('is completion, not drift, once prisme knows it was completed', async () => {
+    // A completed task leaves the tool's active view exactly as a deleted one
+    // does. The completion history is the fact that tells them apart, and it is
+    // what stops the same object being reviewed as "not returned" — and counted
+    // as drift — on every pass forever.
+    const { options, store } = passWith({ status: 'review', completed: ['task-0001'] });
+
+    const result = await reconcile(options);
+
+    expect(result.drift).toBe(0);
+    expect(store.statuses).toHaveLength(0);
+    expect(result.plan.actions).toContainEqual(
+      expect.objectContaining({ tag: 'skip', externalId: 'task-0001' }),
+    );
+    expect(result.report).not.toContain('will not recreate');
+  });
+
+  it('moves an initiative still under way to review, and only once', async () => {
+    const { options, store } = passWith({ status: 'now', completed: ['task-0001'] });
+
+    const result = await reconcile(options);
+
+    expect(store.statuses).toEqual([{ initiativeId: 'init-001', to: 'review' }]);
+    expect(result.report).toContain('anchor completed in the task tool');
+    // A completion the incremental feed never mentioned is a real change on the
+    // pass it is first acted on; the next pass skips it and drift is zero.
+    expect(result.drift).toBe(1);
+  });
+
+  it('stays a review — and real drift — when the task was never completed', async () => {
+    // A referenced task that is neither active nor completed did not finish; it
+    // vanished. prisme must never recreate it, and the anomaly must keep being
+    // reported rather than being repaired away.
+    const { options } = passWith({ status: 'review', completed: [] });
+
+    const result = await reconcile(options);
+
+    expect(result.drift).toBe(1);
+    expect(result.report).toContain('will not recreate');
+  });
+});

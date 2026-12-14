@@ -310,4 +310,22 @@ describe('a task a key result now holds', () => {
     expect(result.actions.flatMap((action) => action.operations)).toEqual([]);
     expect(result.counts.review).toBe(1);
   });
+
+  it('skips a decided link whose task was completed before it could be bound', () => {
+    // The task left the active view because it finished, not because it
+    // vanished. Binding finished work would adopt it; recreating it is refused
+    // by guard 2. Nothing is left to do, and the object is not drift.
+    const result = plan(
+      desiredOf([
+        anchorOf({ status: 'next', externalAnchorId: undefined, pendingExternalId: 'task-goal' }),
+      ]),
+      { tasks: [], completedTaskIds: new Set(['task-goal']) },
+      new Map(),
+      CONFIG,
+    );
+
+    expect(result.actions.flatMap((action) => action.operations)).toEqual([]);
+    expect(result.counts.skip).toBe(1);
+    expect(result.counts.review).toBe(0);
+  });
 });

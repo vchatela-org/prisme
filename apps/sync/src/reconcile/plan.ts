@@ -182,6 +182,10 @@ export function plan(
   const tasksById = new Map<string, ExternalTask>();
   for (const task of observed.tasks) tasksById.set(task.externalId, task);
   const children = indexChildren(observed.tasks);
+  // Absence from `tasks` is ambiguous between deleted and completed. The
+  // completion history resolves it, so a finished task is recognised rather
+  // than reviewed as missing on every pass forever. Absent means none known.
+  const completedTaskIds = observed.completedTaskIds ?? new Set<string>();
 
   const boundIds = new Set<string>();
   for (const anchor of desired.anchors) {
@@ -241,6 +245,10 @@ export function plan(
 
     const task = tasksById.get(anchor.externalAnchorId);
     if (task === undefined) {
+      if (completedTaskIds.has(anchor.externalAnchorId)) {
+        planCompletedAnchor(anchor, anchor.externalAnchorId);
+        return;
+      }
       // Never a create. The reference exists, so guard 2 refuses one anyway;
       // saying so out loud is the point of the line.
       actions.push({
@@ -351,9 +359,71 @@ export function plan(
     });
   }
 
+  /**
+   * An anchor whose task was completed and has since left the tool's active
+   * view.
+   *
+   * Completion arrives *inward* (docs/11-ownership.md §4): prisme never writes
+   * it and never undoes it — it moves the initiative to `review` and asks for
+   * confirmation. That is exactly {@link planCompletion}'s rule, but it cannot
+   * fire through `task.completed` because a completed task is not returned by
+   * the full view at all. Without this branch the same object is reviewed as
+   * "not returned by the tool" on every pass, forever: work that finished is
+   * indistinguishable from a reference that vanished, and the drift gauge can
+   * never fall back to zero.
+   *
+   * Once the initiative is already at a finished status the completion has been
+   * consumed, so the action is a `skip` and the object stops being drift.
+   */
+  function planCompletedAnchor(anchor: DesiredAnchor, externalId: string): void {
+    if (FINISHED_STATUSES.has(anchor.status)) {
+      actions.push(
+        skip(
+          anchor,
+          `its task was completed in the task tool; status ${anchor.status}`,
+          externalId,
+        ),
+      );
+      return;
+    }
+
+    actions.push({
+      tag: 'review',
+      subject: 'initiative',
+      initiativeId: anchor.initiativeId,
+      externalId,
+      title: anchor.title,
+      detail: `anchor completed in the task tool → status ${anchor.status} → review`,
+      operations: [
+        {
+          type: 'set_status',
+          initiativeId: anchor.initiativeId,
+          from: anchor.status,
+          to: 'review',
+        },
+      ],
+      lastApplied: [],
+      before: { status: anchor.status },
+    });
+  }
+
   function planPendingLink(anchor: DesiredAnchor, externalId: string): void {
     const target = tasksById.get(externalId);
     if (target === undefined) {
+      if (completedTaskIds.has(externalId)) {
+        // The decision was taken while the task was still open and it was
+        // completed before the link could be bound. Binding it then would
+        // adopt finished work; there is nothing to link, and the reference
+        // must never be turned into a create (ADR-0010).
+        actions.push(
+          skip(
+            anchor,
+            'the decided link’s task was completed in the task tool; nothing to bind',
+            externalId,
+          ),
+        );
+        return;
+      }
       actions.push({
         tag: 'review',
         subject: 'initiative',
@@ -460,6 +530,18 @@ export function plan(
     if (keyResult.externalAnchorId !== undefined) {
       const task = tasksById.get(keyResult.externalAnchorId);
       if (task === undefined) {
+        if (completedTaskIds.has(keyResult.externalAnchorId)) {
+          // Finished work. Its progress is the owner's (`progress_self`), so
+          // there is nothing for prisme to write — and nothing to recreate.
+          actions.push({
+            ...base,
+            tag: 'skip',
+            externalId: keyResult.externalAnchorId,
+            detail: 'its task was completed in the task tool',
+            operations: [],
+          });
+          return;
+        }
         actions.push({
           ...base,
           tag: 'review',
@@ -476,6 +558,16 @@ export function plan(
     if (keyResult.pendingExternalId !== undefined) {
       const externalId = keyResult.pendingExternalId;
       const target = tasksById.get(externalId);
+      if (target === undefined && completedTaskIds.has(externalId)) {
+        actions.push({
+          ...base,
+          tag: 'skip',
+          externalId,
+          detail: 'the decided link’s task was completed in the task tool; nothing to bind',
+          operations: [],
+        });
+        return;
+      }
       const detail =
         target === undefined
           ? 'the decided link points at a task the tool did not return'
@@ -516,6 +608,20 @@ export function plan(
     }
     const parent = tasksById.get(keyResult.objectiveTaskId);
     if (parent === undefined) {
+      if (completedTaskIds.has(keyResult.objectiveTaskId)) {
+        // The objective's task is finished, so its key results get no new task
+        // beneath it (ADR-0039) — the same answer as an objective that holds
+        // none, reached from a fact instead of a guess.
+        actions.push({
+          ...base,
+          tag: 'skip',
+          externalId: keyResult.objectiveTaskId,
+          detail:
+            'its objective’s task was completed in the task tool, so its key results get none',
+          operations: [],
+        });
+        return;
+      }
       actions.push({
         ...base,
         tag: 'review',
@@ -697,6 +803,17 @@ export function plan(
     };
     const task = tasksById.get(externalId);
     if (task === undefined) {
+      if (completedTaskIds.has(externalId)) {
+        // Finished. Its deadline and backlink belong to work that is over, and
+        // prisme does not write a completed task.
+        actions.push({
+          ...base,
+          tag: 'skip',
+          detail: 'its task was completed in the task tool',
+          operations: [],
+        });
+        return;
+      }
       actions.push({
         ...base,
         tag: 'review',

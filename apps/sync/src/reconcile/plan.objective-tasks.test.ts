@@ -107,4 +107,21 @@ describe('an objective’s own task', () => {
     );
     expect(result.actions.some((action) => action.subject === 'initiative')).toBe(false);
   });
+
+  it('is a skip, not a review, when it was completed in the task tool', () => {
+    const result = plan(
+      withObjectiveTasks([objectiveTaskOf()]),
+      { tasks: [], completedTaskIds: new Set([TASK]) },
+      new Map(),
+      CONFIG,
+    );
+
+    expect(result.actions).toHaveLength(1);
+    expect(result.actions[0]).toMatchObject({
+      tag: 'skip',
+      subject: 'objective',
+      externalId: TASK,
+    });
+    expect(result.actions[0]?.detail).toContain('completed in the task tool');
+  });
 });

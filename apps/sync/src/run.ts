@@ -5,7 +5,7 @@ import type { ReconcilerStore } from './apply/ports.js';
 import { formatPlan } from './reconcile/format.js';
 import { DEFAULT_ANCHOR_LABEL, DEFAULT_STATUS_REQUEST_PREFIX } from './reconcile/labels.js';
 import { plan } from './reconcile/plan.js';
-import { changesOf, type Plan, type PlannerConfig } from './reconcile/types.js';
+import { changesOf, type DesiredState, type Plan, type PlannerConfig } from './reconcile/types.js';
 
 /**
  * One reconciler pass, end to end: read, plan, optionally apply, report.
@@ -67,6 +67,50 @@ export function isFullPassDue(lastFullPassAt: Date | undefined, now: Date): bool
   return now.getTime() - lastFullPassAt.getTime() >= DAY_MS;
 }
 
+/** Every external task id prisme's desired state points at, whatever entity holds it. */
+function referencedTaskIds(desired: DesiredState): Set<string> {
+  const ids = new Set<string>();
+  for (const anchor of desired.anchors) {
+    if (anchor.externalAnchorId !== undefined) ids.add(anchor.externalAnchorId);
+    if (anchor.pendingExternalId !== undefined) ids.add(anchor.pendingExternalId);
+  }
+  for (const keyResult of desired.keyResultAnchors ?? []) {
+    if (keyResult.externalAnchorId !== undefined) ids.add(keyResult.externalAnchorId);
+    if (keyResult.pendingExternalId !== undefined) ids.add(keyResult.pendingExternalId);
+    if (keyResult.objectiveTaskId !== undefined) ids.add(keyResult.objectiveTaskId);
+  }
+  for (const objectiveTask of desired.objectiveTasks ?? []) ids.add(objectiveTask.externalTaskId);
+  return ids;
+}
+
+/**
+ * The referenced tasks the full view no longer returns, resolved against the
+ * one fact that decides what to do with them: were they completed?
+ *
+ * A task tool's full sync returns the **active** view, so a task that has been
+ * completed leaves it exactly as a deleted one would. The planner cannot tell
+ * the two apart from the snapshot alone, and answering "deleted" for a finished
+ * task is how a completed anchor came to be reviewed as "not returned by the
+ * tool" on every pass, pinning the drift gauge at a non-zero value forever.
+ *
+ * prisme already records completion history for the capacity view, so the fact
+ * is read there rather than fetched again. Only absent ids are looked up: a
+ * task still in the active view is handled by the ordinary paths, completed or
+ * not. The result is a *re-observation* of exactly the objects drift would
+ * otherwise count, which is the repair: the next plan turns each of them into
+ * its real action instead of a permanent review.
+ */
+async function completedOfAbsent(
+  desired: DesiredState,
+  tasks: readonly { readonly externalId: string }[],
+  store: ReconcilerStore,
+): Promise<ReadonlySet<string>> {
+  const present = new Set(tasks.map((task) => task.externalId));
+  const absent = [...referencedTaskIds(desired)].filter((id) => !present.has(id));
+  if (absent.length === 0) return new Set<string>();
+  return store.loadCompletedTaskIds(absent);
+}
+
 export async function reconcile(options: ReconcileOptions): Promise<ReconcileResult> {
   const startedAt = options.now();
   const [desired, lastApplied, cursor] = await Promise.all([
@@ -96,7 +140,18 @@ export async function reconcile(options: ReconcileOptions): Promise<ReconcileRes
     baseUrl: options.baseUrl,
   };
 
-  const result = plan(desired, { tasks: snapshot.tasks }, lastApplied, plannerConfig);
+  // Re-observe the referenced tasks the full view no longer returns, against
+  // prisme's own completion history. This is what stops a completed task being
+  // read as a vanished one on every pass, and what lets the drift gauge fall
+  // back to zero once the completion is known.
+  const completedTaskIds = await completedOfAbsent(desired, snapshot.tasks, options.store);
+
+  const result = plan(
+    desired,
+    { tasks: snapshot.tasks, completedTaskIds },
+    lastApplied,
+    plannerConfig,
+  );
 
   const drift =
     changed === undefined

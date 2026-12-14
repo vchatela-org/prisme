@@ -58,13 +58,16 @@ sync/
 place that builds one, wraps it too; nothing records a call by hand. A pass that knows which entity
 it is writing for says so with `withWriteSubject` around the call.
 
-One step of the pass lives in `main.ts` rather than `run.ts`: after a full pass it refreshes
-`capacity_week` over the trailing window, beside the creation-ledger drain that already runs there.
-Both are **prisme's own writes**, which is why neither belongs inside the planner's pass and why
-neither is reachable from `POST /sync`. `materialise` is the backfill's second phase, exported so
-both can use one implementation — and it takes its range **explicitly**, because a `backfill` with a
-narrow `from` is not bounded: `planResume` answers such a request with the union of it and the
-cursor.
+One step of the pass lives in `main.ts` rather than `run.ts`: on a full pass, **before** the plan,
+it refreshes `capacity_week` over the trailing window and records that window's completions, beside
+the creation-ledger drain that already runs there. Both are **prisme's own writes**, which is why
+neither belongs inside the planner's pass and why neither is reachable from `POST /sync`. It runs
+before the plan because the plan reads `completion_history`: a completed task leaves the task tool's
+active view exactly as a deleted one does, and only that history lets the planner tell them apart
+instead of reviewing a finished object as missing forever. `materialise` is the backfill's second
+phase, exported so both can use one implementation — and it takes its range **explicitly**, because a
+`backfill` with a narrow `from` is not bounded: `planResume` answers such a request with the union of
+it and the cursor.
 
 Instance configuration — areas, year weights, area mappings, role bindings — is **not** loaded here.
 It is entered in the application's Settings screens and written by the API; this app only reads it.
