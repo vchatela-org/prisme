@@ -36,7 +36,13 @@ export interface MountOptions<Deps> {
 
 /** Hono gives repeated parameters as arrays; a single value stays a string. */
 function queryOf(c: Context): Record<string, string | readonly string[]> {
-  const entries = Object.entries(c.req.queries());
+  // Hono 5 types a `queries()` value as possibly `undefined`. A key is only in
+  // the record when it appeared in the query string, and the parser pushes one
+  // element per occurrence, so a present key always has an array — but the
+  // declared type does not say that, and this is where it is narrowed away.
+  const entries = Object.entries(c.req.queries()).filter(
+    (entry): entry is [string, string[]] => entry[1] !== undefined,
+  );
   return Object.fromEntries(
     entries.map(([key, values]) => [key, values.length === 1 ? (values[0] as string) : values]),
   );
