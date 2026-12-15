@@ -223,7 +223,7 @@ importers:
     dependencies:
       '@hono/node-server':
         specifier: ^2.1.11
-        version: 2.1.11(hono@5.0.1)
+        version: 2.1.11(hono@5.0.2)
       '@node-rs/argon2':
         specifier: ^2.2.2
         version: 2.2.2
@@ -249,8 +249,8 @@ importers:
         specifier: workspace:*
         version: link:../sync
       hono:
-        specifier: ^5.0.1
-        version: 5.0.1
+        specifier: ^5.0.2
+        version: 5.0.2
       postgres:
         specifier: ^4.3.0
         version: 4.3.0
@@ -2623,8 +2623,8 @@ packages:
     resolution: {integrity: sha512-iZyKG96/JwPz1N55vj2Ie2vXbhu440zfUfJvSwEqEbeLluk7NnapfGqa7LH0mOsnDxTF85Mx8/dyR6HfqcbmbQ==}
     engines: {node: '>=20'}
 
-  hono@5.0.1:
-    resolution: {integrity: sha512-siurwv4W+0FS3eK2HSrvq01HB3HPC4dQCKtjiKVArZfCFgZldKjAqjrSJwjGTFY3oDjOrholT29hcV/VzMiiWw==}
+  hono@5.0.2:
+    resolution: {integrity: sha512-vaAqPgcBs82Oe037YZbFX8gzufCZ6iUQWuRRbAdOI1Gw2CWXaJ0Ytdi0BAFyiKfMn6t7HimkOWtpldE9ne547w==}
     engines: {node: '>=22.12.0'}
 
   hookified@1.15.1:
@@ -3444,9 +3444,9 @@ snapshots:
 
   '@floating-ui/utils@0.2.12': {}
 
-  '@hono/node-server@2.1.11(hono@5.0.1)':
+  '@hono/node-server@2.1.11(hono@5.0.2)':
     dependencies:
-      hono: 5.0.1
+      hono: 5.0.2
 
   '@humanfs/core@0.19.2':
     dependencies:
@@ -5170,7 +5170,7 @@ snapshots:
     dependencies:
       hookified: 1.15.1
 
-  hono@5.0.1: {}
+  hono@5.0.2: {}
 
   hookified@1.15.1: {}
 
