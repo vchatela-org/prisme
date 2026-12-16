@@ -93,3 +93,31 @@ decision this run cannot make (see below).
 ## Specs touched
 
 none.
+
+## Addendum — 2026-12-16 — merged, cut and recorded
+
+The next scheduled run (2026-12-16, 20:00 UTC) found no open Dependabot pull request. This
+entry's pending version had been overtaken by events, so the run recorded that here instead of in
+an entry of its own. This pull request had to change anyway. A second registry row would have
+collided with this one, and a run that integrated nothing has nothing else to record.
+
+- **The park was resolved by the owner, by option A in practice.** #277 merged at 06:12 UTC and #278
+  at 06:18, with a commit (`20a8514`) that moves `ci.yml`'s service image to the same 19 digest as
+  `docker-compose.yml`. #279 merged at 06:23 after `main` was merged into it. The tested major is now
+  19 in both places. Whether the deployed database is on 19 is the deployment's to keep in step
+  (`docs/15-runtime.md` §3). This repository cannot read it, and it says nothing more about it.
+- **`v0.27.4` was never cut. `v0.28.0` replaces it.** A tag `v0.28.0` was pushed at 06:27 UTC on
+  `d42c491`, the merge of #279 and the tip of `main`, outside this skill. Its message calls it a
+  minor because the PostgreSQL major moved. The `/release` rule would have said patch: no `feat`,
+  ADR or migration since `v0.27.3`. The field stays as cut, because a version is never re-pointed.
+  It contains everything the pending line named (#276, #277, #279) and #278 besides. Both publish
+  jobs were green.
+- **The cut had stopped short of `/release` §6 and §8.** It had no GitHub Release and no register
+  row. This run read both digests back from GHCR (they agree with the publish run's manifest
+  lines), wrote the Release by the existing-tag path, checked it against the public and local
+  deny-lists first, and replaced the pending line in `STATUS.md` with the cut row. The pin is the
+  deployment's, and this run did not touch it.
+- **Release decision for 2026-12-16: nothing to release.** `git log v0.28.0..origin/main` is empty.
+  No `dependabot/` merge, or anything else, is waiting for a tag.
+- **The proposed `ignore:` entry for PostgreSQL majors is withdrawn.** It belonged to option B, and
+  the owner chose A.
