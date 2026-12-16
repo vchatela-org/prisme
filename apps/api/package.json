@@ -32,7 +32,7 @@
     "@prisme/domain": "workspace:*",
     "@prisme/observability": "workspace:*",
     "@prisme/sync": "workspace:*",
-    "hono": "^5.0.1",
+    "hono": "^5.0.2",
     "postgres": "^4.3.0",
     "zod": "^4.6.7"
   }
