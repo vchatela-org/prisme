@@ -359,6 +359,13 @@ gitignored file whose state drifts from the database's.
 Containerized PostgreSQL in-cluster. Stock image; no extension beyond `pgcrypto`. Nothing assumes a
 managed service.
 
+The local (`docker-compose.yml`) and CI (`ci.yml` `services.postgres`) images run the **same major**
+as the deployed cluster — currently PostgreSQL 18 — and are pinned by multi-arch index digest. A
+PostgreSQL major is not compatible on disk with the previous one, so local and CI do not move ahead
+of the cluster: an upgrade starts in the deployment repository (a backup first, per ADR-0022, then
+the cluster upgrade), and this repository follows afterwards. That is also why
+`.github/dependabot.yml` ignores `postgres` semver-major updates for the `docker-compose` ecosystem.
+
 Verified against the target cluster: PostgreSQL is deployed from a **plain Helm chart**, with no
 database operator present. So prisme gets a connection string and nothing else — no `Cluster`
 custom resource, no operator-managed failover, no automated backup hook. Two consequences worth

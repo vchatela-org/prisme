@@ -52,9 +52,17 @@ updates:
   # digest-pinned like every other image, and this keeps that digest current.
   # The same image in ci.yml's `services:` block is not read by any ecosystem:
   # when this opens a PR, copy the new digest there too so local and CI agree.
+  #
+  # PostgreSQL majors are ignored: the local and CI major must match the
+  # deployed cluster (docs/15-runtime.md §3), so a major move is a deliberate
+  # cluster upgrade in the deployment repository first, not a dependency bump.
+  # Minor/patch updates and digest refreshes within the major still open PRs.
   - package-ecosystem: docker-compose
     directory: /
     cooldown:
       default-days: 2
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
