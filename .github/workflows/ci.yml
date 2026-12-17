@@ -95,7 +95,7 @@ jobs:
     # Same image and major version as docker-compose.yml, so local and CI agree.
     services:
       postgres:
-        image: postgres:19-alpine@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89
+        image: postgres:18-alpine@sha256:5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d
         env:
           POSTGRES_USER: prisme
           POSTGRES_PASSWORD: prisme

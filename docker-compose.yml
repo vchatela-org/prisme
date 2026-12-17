@@ -13,7 +13,13 @@ services:
   postgres:
     # Stock image, no operator, no extension beyond pgcrypto — the same shape as
     # the target cluster (docs/15-runtime.md §3), so local and deployed agree.
-    image: postgres:19-alpine@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89
+    #
+    # The major matches the deployed cluster (PostgreSQL 18): local and CI do
+    # not move ahead of it, because a PostgreSQL major is not compatible on disk
+    # and an upgrade starts in the deployment repository (docs/15-runtime.md §3).
+    # A volume initialised by another major will not start — recreate it with
+    # `pnpm dev:db:down` before `pnpm dev:db`.
+    image: postgres:18-alpine@sha256:5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d
     environment:
       POSTGRES_USER: prisme
       POSTGRES_PASSWORD: prisme
@@ -21,7 +27,10 @@ services:
     ports:
       - '127.0.0.1:5432:5432'
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      # PostgreSQL 18 moved PGDATA to /var/lib/postgresql/18/docker and the
+      # image's volume to /var/lib/postgresql; the old /var/lib/postgresql/data
+      # mount is outside PGDATA on 18 and would not persist the cluster.
+      - postgres-data:/var/lib/postgresql
       - ./packages/db/sql/dev-roles.sql:/docker-entrypoint-initdb.d/10-roles.sql:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U prisme -d prisme']
