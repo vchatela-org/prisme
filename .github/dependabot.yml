@@ -25,6 +25,14 @@ updates:
       default-days: 2
     schedule:
       interval: weekly
+    groups:
+      # codeql-action is one action consumed through several subpaths
+      # (init, analyze). They must all run the same version, so Dependabot
+      # has to bump them in a single PR: split updates fail the scan with
+      # "Loaded a configuration file for version X, but running version Y".
+      codeql-action:
+        patterns:
+          - "github/codeql-action*"
 
   # /apps/sync has no Dockerfile, and that is the design rather than an
   # omission: prisme-api and prisme-sync are one build (docs/15-runtime.md §1),
