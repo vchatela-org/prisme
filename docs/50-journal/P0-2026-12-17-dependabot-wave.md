@@ -75,3 +75,17 @@ request.
 ## Specs touched
 
 none.
+
+## Addendum — 2026-12-18: the wave merged, `v0.28.1` and `v0.28.2` cut
+
+- Dependabot closed #285 as updatable in another way; #289 (the production-minor-patch group,
+  including `next` 16.5.2) replaced it and merged first (0774a2b). #284 and #287 merged after it.
+  The #285/#284 lockfile conflict therefore never had to be resolved by hand.
+- `v0.28.1` (patch) was tagged on `0774a2b`; `publish.yml` run 50197547610 was green and both GHCR
+  digests were read back (`prisme-api` `sha256:43fa79fe…a32673`, `prisme-web`
+  `sha256:1b576782…6f4ee`). Its GitHub Release is still pending; the version was never pinned.
+- Before `v0.28.1` was deployed, #290 moved both Node base images to Node 26.15.1 to close
+  CVE-2026-143945. It merged as `757dfed` and `v0.28.2` (patch) was tagged on it; publish run
+  50246472534 was green (`prisme-api` `sha256:28d4fb18…c3234`, `prisme-web`
+  `sha256:161a6828…c939d`), the GitHub Release is published, and the deployment pins it through
+  deployment-repository PR #3222 (merge 67929e07).
