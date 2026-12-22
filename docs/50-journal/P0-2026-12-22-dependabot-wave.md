@@ -1,0 +1,82 @@
+# P0 · 2026-12-22 · four green pull requests, one bump Dependabot could not open, `v0.28.3` pending
+
+**Agent:** Claude (orchestrator, scheduled and unattended) · **Duration:** one run · **PR:** this
+entry's own · **Outcome:** all four open Dependabot pull requests (#294, #292, #293, #295) are green
+against current `main`. Three needed nothing; #295 needed one more file. A fifth bump, `radix-ui`
+1.9.1, had no pull request because Dependabot fails on it, so this run opened #296 by hand. Nothing
+was parked and nothing was cut. **`v0.28.3` (patch) is pending** on the merge of #294, and is recorded
+under *Releases* in [`STATUS.md`](../../STATUS.md#releases).
+
+## What was done
+
+**Order:** #294 (npm production-minor-patch group) → #292 and #293 (the Node builder digest, one
+change in two pull requests) → #295 (the local and CI PostgreSQL digest).
+
+Every head was already green (17/17) on a merge base of `57a5b05`, the tip of `main`. The skip rule
+therefore covered #294, #292 and #293: the orchestrator ran the classification checks that CI does not
+run and posted the green comment. #295 was green but incomplete, so it got the run's one
+`dependabot-pr` subagent.
+
+| PR | Bump | Result | Read at | What it took |
+|---|---|---|---|---|
+| #294 | production group, 2 updates (`next` 16.5.2 → 16.5.3, `lucide-react` 1.92.0 → 1.94.0) | green | `4147a56` | nothing: already current. Classified routine |
+| #292 | Node builder digest in `apps/api` (`733cc44` → `a74d637`) | green | `cbae089` | nothing: already current. **Merge with #293** |
+| #293 | the same digest in `apps/web` | green | `a65f2dd` | nothing: already current. **Merge with #292** |
+| #295 | `postgres:18-alpine` digest in `docker-compose.yml` (`5a7b763` → `8b91ad9`) | green | `06f583a` | the same digest copied into `ci.yml`, which no Dependabot ecosystem reads |
+| #296 | `radix-ui` 1.8.4 → 1.9.1, **not Dependabot's** | green | `943db08` | the five strict-CSP patches regenerated; contains #294 |
+
+## Decisions taken
+
+- **#294 is routine.** `next` 16.5.3 is a backport release whose one core change is to `@next/mcp`,
+  which nothing here imports. The two `lucide-react` minors add icons. The lockfile moves nothing else.
+- **#292 and #293 are a rebuild, not a Node move.** The old and new digests both carry Node 26.15.1,
+  and `26.15-trixie-slim` resolves to the new one. The distroless runtime digest is unchanged and still
+  current, so builder and runtime stay on the same major (ADR-0023).
+- **#295 was not done, although it was green.** `ci.yml` says it runs the same image as
+  `docker-compose.yml`, and `.github/dependabot.yml` says to copy the digest across. Merged as
+  Dependabot opened it, local and CI would have pinned different digests, and no check compares them.
+  This is a digest refresh within PostgreSQL 18.7, so the question that parked #278 does not arise. Of
+  the published platforms only `riscv64` differs between the two digests; `amd64` is the same image.
+- **`radix-ui` 1.9.1 is integrated by hand, in #296.** Dependabot's npm run on `main` failed with
+  `dependency_file_not_resolvable`: the update would leave the five `patchedDependencies` pins without
+  a package to apply to. No pull request appears when that happens. #276 is the precedent. Three of
+  the five packages ship an identical `dist`; `radio-group` and `select` needed new hashes or offsets.
+  Every substitution is the same, and none of the 46 Radix packages that moved adds an inline style.
+- **#296 is stacked on #294** because `radix-ui` and `lucide-react` are adjacent lines of
+  `packages/ui/package.json`, and two separate branches would conflict. Every other pair of open
+  branches merges cleanly.
+- **Release: `v0.28.3`, a patch, pending.** Since `v0.28.2`, `main` has gained only documentation, and
+  `facts.sh` computes `none`. Once #294 merges the version is a **patch**: dependency moves only, with
+  no `feat`, ADR or migration. The tag `v0.28.3` does not exist.
+
+## Surprises
+
+- **A bump can fail without leaving a trace on the pull request list.** This run starts from
+  `gh pr list`, so it sees only what Dependabot managed to open. The `radix-ui` failure was visible
+  only as a red Dependabot run on `main`.
+- **That red run also lands on the commit a tag would point at.** `/release` §1 stops on any check
+  that is not `success`, so cutting from `57a5b05` would have been refused for a reason unrelated to
+  the code. It attaches to the commit that was `main`'s tip when Dependabot ran, so a new merge moves
+  past it until the next weekly run. #296 removes the cause for 1.9.1.
+- **A fresh worktree scans with half the deny-list.** The instance's patterns are gitignored, so the first
+  scans of this run covered the public ones only. Every branch it pushed was re-scanned with the full list and is
+  clean. With that list, `--history` also matches older blobs, none of them in `main`'s history: they
+  are on the pull-request refs that [`docs/17-privacy.md`](../17-privacy.md) §3 already records as the
+  residual of the 2026-09-26 rewrite.
+
+## Follow-ups
+
+- **Human:** merge #294 first, then #296. Merge #292 and #293 together, and #295, in any order. Then
+  merge this pull request.
+- **Next scheduled run:** once #294 is on `main` and `main` is green, cut `v0.28.3` by following
+  `/release` §3–§6, name in it whatever else of this wave has merged, and replace the pending row in
+  `STATUS.md` with the cut row.
+- **Human:** review #297, in any order. It makes `/dependabot` read Dependabot's own failed runs on `main`,
+  so that a bump it could not open is found on purpose, and gives each new worktree the instance's
+  deny-list. The next `radix-ui` release that moves one of the five patched packages will fail the same
+  way.
+- No `ignore:` entry is proposed for `.github/dependabot.yml`.
+
+## Specs touched
+
+none.
