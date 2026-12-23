@@ -80,3 +80,29 @@ run and posted the green comment. #295 was green but incomplete, so it got the r
 ## Specs touched
 
 none.
+
+## Addendum — 2026-12-23 — `main` went red on pnpm itself
+
+The next scheduled run found nothing merged. All four Dependabot heads were unchanged, with every
+check green and the merge base still the tip of `main`, so the skip rule covered them and no subagent
+ran.
+
+**Those greens had aged overnight without a commit moving.** GHSA-jg5c-8mvg-5wph (critical, pnpm
+`>=12.0.0 <12.10.0`) was published on 2026-12-22 at 18:44 UTC. The lockfile records pnpm as a package,
+the pin was 12.4.2, and a `ci` run on `main` on 2026-12-23 failed `dependency audit`. Any branch that
+re-ran its checks would have failed the same way.
+
+- **Integrated by hand, in [#299](https://github.com/vchatela-org/prisme/pull/299).** Dependabot
+  has never moved `packageManager`, which had not changed since the monorepo was created. The pin goes
+  to 12.30.1, the current `latest-12` and past the 2-day cooldown. No workspace dependency moves, and
+  both image builders follow, because they derive the version from that field (ADR-0023).
+- **Not a waiver.** ADR-0043 never accepts a critical finding, and the fix existed. This repository
+  does not enable the global virtual store the attack needs.
+- **The dependency branches were not touched.** All of them merge cleanly on top of #299, and the
+  combined tree installs with `--frozen-lockfile` and audits clean.
+- **This branch is stacked on #299**, because a push here re-runs the audit.
+- **Release: still `v0.28.3`, still a patch, still pending**, now on two merges: #299, then #294.
+  `/release` refuses a red `main`, so #294 alone no longer unblocks it.
+
+**Follow-ups.** *Human:* merge #299 first, then follow the order above. *Next scheduled run:* cut
+`v0.28.3` once #299 and #294 are on `main` and `main` is green.
