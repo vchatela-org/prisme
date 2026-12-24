@@ -11,7 +11,7 @@
 # ---------------------------------------------------------------------------
 # Builder — the only stage with a toolchain.
 # ---------------------------------------------------------------------------
-FROM node:26.15-trixie-slim@sha256:733cc443cf6497f7bbaa3e522c0367f36a806b53713eae68cbc28bfbc5e8849b AS builder
+FROM node:26.15-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS builder
 
 ENV NEXT_TELEMETRY_DISABLED=1 \
     CI=true

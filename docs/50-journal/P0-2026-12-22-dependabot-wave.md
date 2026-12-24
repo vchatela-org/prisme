@@ -106,3 +106,33 @@ re-ran its checks would have failed the same way.
 
 **Follow-ups.** *Human:* merge #299 first, then follow the order above. *Next scheduled run:* cut
 `v0.28.3` once #299 and #294 are on `main` and `main` is green.
+
+## Addendum — 2026-12-24 — merged, cut and recorded
+
+The next scheduled run (2026-12-24, 20:07 UTC) found no open Dependabot pull request, so no subagent
+ran and nothing was parked. The pending version above had been overtaken by events. This pull request
+had to change anyway, so the run is recorded here, as on 2026-12-16.
+
+- **The wave is merged.** #292, #293, #294 and #295 merged between 00:14 and 00:46 UTC. The advisory
+  was cleared by a commit on #292 (`8c83908`) that moves pnpm to **12.10.0**, not by #299.
+- **`v0.28.3` was cut outside this skill**, at 00:52 UTC on `7fae53d`, the merge of #295 and the tip of
+  `main`. It is the patch this entry decided on, and its message matches what it contains. #296 is not
+  in it, which the pending line allowed for. Every check on `7fae53d` and both publish jobs were green.
+- **The cut had stopped short of `/release` §6 and §8**, like `v0.28.0`: no GitHub Release and no
+  register row. This run read both digests back from GHCR (they agree with the publish run's manifest
+  lines), checked the notes against the public and local deny-lists, published the Release by the
+  existing-tag path, and replaced the pending line in `STATUS.md`. The pin is the deployment's, and this
+  run did not touch it.
+- **#299 is superseded, and left open for the owner.** 12.10.0 is the first release with the fix, so
+  the audit is green without it. It now conflicts with `main`, and all it still offers is a newer pnpm.
+  The recommendation, written on the pull request, is to close it.
+- **#296 was refreshed**, because its green predated the new `main`. The merge had no conflict, and it
+  now carries only the `radix-ui` move.
+- **This branch is no longer stacked on #299.** It takes `main`'s pnpm pin and holds documents only.
+- **Release decision for 2026-12-24: nothing to release yet.** `git log v0.28.3..origin/main` is empty.
+  **`v0.28.4` (patch) is pending** on the merge of #296: `radix-ui` reaches the web image, and nothing
+  about it is a `feat`, an ADR or a migration.
+
+**Follow-ups.** *Human:* merge #296, close #299, review #297 in any order, then merge this pull request.
+*Next scheduled run:* cut `v0.28.4` once #296 is on `main` and `main` is green, by following `/release`
+§3–§6, and replace the pending row.
