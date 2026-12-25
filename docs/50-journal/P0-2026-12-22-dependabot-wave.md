@@ -136,3 +136,23 @@ had to change anyway, so the run is recorded here, as on 2026-12-16.
 **Follow-ups.** *Human:* merge #296, close #299, review #297 in any order, then merge this pull request.
 *Next scheduled run:* cut `v0.28.4` once #296 is on `main` and `main` is green, by following `/release`
 §3–§6, and replace the pending row.
+
+## Addendum — 2026-12-25 — nothing to integrate, `v0.28.4` still pending
+
+The next scheduled run found no open Dependabot pull request, so no subagent ran and nothing was
+parked. #296, #297, #298 and #299 were all still open.
+
+- **`main` gained one merge, #300**, a set of fixes to the connectors and the reconciler. It is not
+  dependency work, but it changes what the pending version contains.
+- **Release decision for 2026-12-25: nothing cut.** No dependency merge follows `v0.28.3`, and that is
+  the only work this skill releases by itself. Releasing #300 without waiting for #296 is the owner's
+  call, through `/release`.
+- **`v0.28.4` is still a patch and still waits on one merge, #296.** It will now carry the sync fixes
+  as well as `radix-ui`, so the row in `STATUS.md` no longer calls it a dependency move only. If #300
+  is released on its own first, `v0.28.4` is taken and #296 goes into the next patch.
+- **#296 was refreshed on the new `main`.** The merge had no conflict, and the two changes share no
+  file.
+
+**Follow-ups.** Unchanged. *Human:* merge #296, close #299, review #297 in any order, then merge this
+pull request. *Next scheduled run:* cut the pending version once #296 is on `main` and `main` is green.
+Its notes must cover #300, including the behaviour changes that pull request lists.

@@ -78,6 +78,12 @@ completion rather than as a reference that vanished. Run after the plan, the ref
 completions one pass too late, and the drift gauge that counts what the incremental feed never
 mentioned kept reporting a finished task as drift until the next full pass.
 
+**A subtask is counted the same way.** Progress is finished subtasks over all of them, and a finished
+one is no longer returned. A pass therefore keeps the mirrored row of a subtask that was completed
+since it was last seen open, marked done; the incremental read usually says so within minutes and the
+history confirms it on the next full pass. A subtask that is gone with no completion known yet keeps
+its row until a full pass has refreshed the history, and is then forgotten as deleted.
+
 **It fetches the trailing window before it materialises.** Re-attributing `completion_history`
 alone kept the weeks current with a history nothing added to between backfills, so the balance was
 frozen at the last one. The refresh now reads `[min(cursor end, now − window), now)` from the task
@@ -336,6 +342,7 @@ Without it the only options are never propagating (useless) or overwriting delib
 | Failure | Behaviour |
 |---|---|
 | External API `5xx` | Retry with exponential backoff and jitter, bounded; remaining work proceeds |
+| Creating a page, outcome unknown (`5xx`, timeout) | Not re-sent: the document tool has no idempotency key. The next pass looks for the page first |
 | Rate limited `429` | Honour `Retry-After`; counted in metrics |
 | Invalid token | Stop immediately, alert. Do not retry — retrying a bad credential risks lockout |
 | Partial apply | Actions are independent and idempotent; the next run completes the rest |

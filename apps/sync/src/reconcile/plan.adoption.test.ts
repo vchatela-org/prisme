@@ -86,6 +86,8 @@ function patchedFields(actions: readonly Action[]): string[] {
     );
 }
 
+const COMPLETED_AT = new Date('2026-09-16T10:00:00Z');
+
 describe('the pass that links an adopted task', () => {
   it('takes over the task’s deadline instead of leaving it to be cleared', () => {
     const result = plan(
@@ -319,7 +321,7 @@ describe('a task a key result now holds', () => {
       desiredOf([
         anchorOf({ status: 'next', externalAnchorId: undefined, pendingExternalId: 'task-goal' }),
       ]),
-      { tasks: [], completedTaskIds: new Set(['task-goal']) },
+      { tasks: [], completedTasks: new Map([['task-goal', COMPLETED_AT]]) },
       new Map(),
       CONFIG,
     );
@@ -327,5 +329,60 @@ describe('a task a key result now holds', () => {
     expect(result.actions.flatMap((action) => action.operations)).toEqual([]);
     expect(result.counts.skip).toBe(1);
     expect(result.counts.review).toBe(0);
+  });
+});
+
+describe('a task prisme made and could not record', () => {
+  // The tool applied the create; the answer, or the binding after it, was lost.
+  const unrecorded = anchorOf({ status: 'next', priority: 'medium' });
+  const orphan = taskOf({ externalId: 'task-orphan', priority: 'medium' });
+
+  it('is linked back by its backlink: no second task, and no second initiative', () => {
+    const result = plan(desiredOf([unrecorded]), observedOf([orphan]), new Map(), CONFIG);
+
+    expect(changesOf(result)).toHaveLength(1);
+    expect(result.counts.create).toBe(0);
+    expect(changesOf(result)[0]?.operations).toEqual([
+      {
+        type: 'bind_ref',
+        initiativeId: 'init-001',
+        externalId: 'task-orphan',
+        match: 'own_backlink',
+      },
+    ]);
+  });
+
+  it('is not looked for once the initiative is over', () => {
+    // Converting an initiative drops it and gives its task away. A copy of that
+    // task still opens with the initiative's backlink, and it is the owner's.
+    for (const status of ['review', 'done', 'dropped'] as const) {
+      const result = plan(
+        desiredOf([{ ...unrecorded, status }]),
+        observedOf([{ ...orphan, labels: [] }]),
+        new Map(),
+        CONFIG,
+      );
+      expect(changesOf(result)).toHaveLength(0);
+    }
+  });
+
+  it('is never claimed for an adopted initiative, nor from another entity', () => {
+    const adopted = plan(
+      desiredOf([{ ...unrecorded, origin: 'adopted' }]),
+      observedOf([orphan]),
+      new Map(),
+      CONFIG,
+    );
+    expect(adopted.actions.flatMap((action) => action.operations)).not.toContainEqual(
+      expect.objectContaining({ type: 'bind_ref' }),
+    );
+
+    const taken = plan(
+      desiredOf([unrecorded], undefined, ['task-orphan']),
+      observedOf([orphan]),
+      new Map(),
+      CONFIG,
+    );
+    expect(taken.counts.create).toBe(1);
   });
 });

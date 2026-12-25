@@ -19,6 +19,7 @@ import {
   type LastAppliedIndex,
   type LastAppliedWrite,
   type ConflictRecord,
+  type MirroredSubtask,
   type Rollup,
 } from '../reconcile/types.js';
 import type {
@@ -102,6 +103,19 @@ function instant(value: Date | string | null | undefined): Date | undefined {
   return at;
 }
 
+/** The roll-up the mirror adds up to — the arithmetic the planner compares against. */
+function mirroredRollup(subtasks: readonly MirroredSubtask[]): Rollup {
+  const lastActivity = subtasks
+    .map((subtask) => subtask.completedAt)
+    .filter((at): at is Date => at !== undefined)
+    .sort((left, right) => right.getTime() - left.getTime())[0];
+  return rollupFromCounts(
+    subtasks.length,
+    subtasks.filter((subtask) => subtask.completed).length,
+    lastActivity,
+  );
+}
+
 interface InitiativeRow {
   readonly id: string;
   readonly title: string;
@@ -122,9 +136,10 @@ interface MappingRow {
 
 interface MirrorRow {
   readonly anchor_for: string;
-  readonly total: string;
-  readonly completed: string;
-  readonly last_activity: Date | string | null;
+  readonly external_id: string;
+  readonly completed: boolean;
+  readonly completed_at: Date | string | null;
+  readonly observed_at: Date | string;
 }
 
 /** The client `@prisme/db` hands out. Tagged templates, parameterised by the driver. */
@@ -132,6 +147,21 @@ type Sql = postgres.Sql;
 
 /** The same interface inside a transaction — what `begin` hands its callback. */
 type Tx = postgres.TransactionSql;
+
+/**
+ * Guard 1, read back. `on conflict do nothing` makes a repeated binding a
+ * no-op, and says nothing when the task belongs to **another** entity — the
+ * API can bind one while a pass runs. Going on would point two entities at one
+ * task, each rewriting it on every pass, so the transaction is refused instead.
+ */
+async function assertOwner(tx: Tx, prismeId: string, externalId: string): Promise<void> {
+  const rows = await tx<{ prisme_id: string }[]>`
+    select prisme_id from entity_external_ref
+    where kind = 'task' and external_id = ${externalId}`;
+  if (rows[0]?.prisme_id !== prismeId) {
+    throw new Error('the task is already bound to another entity; nothing was bound');
+  }
+}
 
 export function createPostgresStore(
   client: Sql,
@@ -211,13 +241,10 @@ export function createPostgresStore(
         order by external_id`;
 
       const mirror = await client<MirrorRow[]>`
-        select anchor_for::text,
-               count(*) as total,
-               count(*) filter (where completed) as completed,
-               max(completed_at) as last_activity
+        select anchor_for::text, external_id, completed, completed_at, observed_at
         from task_mirror
         where anchor_for is not null and not is_anchor
-        group by anchor_for`;
+        order by anchor_for, external_id`;
 
       const areaByLocation = new Map<string, string>();
       for (const row of mappings) {
@@ -250,12 +277,22 @@ export function createPostgresStore(
         }
       }
 
-      const rollupByInitiative = new Map<string, Rollup>();
+      const mirroredByInitiative = new Map<string, MirroredSubtask[]>();
       for (const row of mirror) {
-        rollupByInitiative.set(
-          row.anchor_for,
-          rollupFromCounts(Number(row.total), Number(row.completed), instant(row.last_activity)),
-        );
+        const completedAt = instant(row.completed_at);
+        const subtasks = mirroredByInitiative.get(row.anchor_for) ?? [];
+        subtasks.push({
+          externalId: row.external_id,
+          completed: row.completed,
+          ...(completedAt === undefined ? {} : { completedAt }),
+          observedAt: instant(row.observed_at) ?? new Date(0),
+        });
+        mirroredByInitiative.set(row.anchor_for, subtasks);
+      }
+
+      const rollupByInitiative = new Map<string, Rollup>();
+      for (const [initiativeId, subtasks] of mirroredByInitiative) {
+        rollupByInitiative.set(initiativeId, mirroredRollup(subtasks));
       }
 
       const pendingByInitiative = new Map<string, string>();
@@ -293,7 +330,10 @@ export function createPostgresStore(
             ? { pendingExternalId: pendingByInitiative.get(row.id) as string }
             : {}),
           ...(rollupByInitiative.has(row.id)
-            ? { rollup: rollupByInitiative.get(row.id) as Rollup }
+            ? {
+                rollup: rollupByInitiative.get(row.id) as Rollup,
+                mirroredSubtasks: mirroredByInitiative.get(row.id) as MirroredSubtask[],
+              }
             : {}),
         };
       });
@@ -453,7 +493,7 @@ export function createPostgresStore(
     },
 
     /**
-     * Which of these tasks prisme has recorded as completed.
+     * Which of these tasks prisme has recorded as completed, and when last.
      *
      * A task that has been completed leaves the task tool's active view, so the
      * planner cannot tell it from a deleted one. `completion_history` is where
@@ -461,13 +501,16 @@ export function createPostgresStore(
      * backfill; this reads it, one indexed lookup per absent id, and nothing
      * else. An empty input is answered without a query.
      */
-    async loadCompletedTaskIds(externalIds: readonly string[]): Promise<ReadonlySet<string>> {
-      if (externalIds.length === 0) return new Set<string>();
-      const rows = await client<{ external_task_id: string }[]>`
-        select distinct external_task_id
+    async loadCompletedTasks(externalIds: readonly string[]): Promise<ReadonlyMap<string, Date>> {
+      if (externalIds.length === 0) return new Map<string, Date>();
+      const rows = await client<{ external_task_id: string; completed_at: Date | string }[]>`
+        select external_task_id, max(completed_at) as completed_at
         from completion_history
-        where external_task_id = any (${externalIds as string[]}::text[])`;
-      return new Set(rows.map((row) => row.external_task_id));
+        where external_task_id = any (${externalIds as string[]}::text[])
+        group by external_task_id`;
+      return new Map(
+        rows.map((row) => [row.external_task_id, instant(row.completed_at) ?? new Date(0)]),
+      );
     },
 
     async bindExternalRef(input: BindRefInput): Promise<void> {
@@ -476,6 +519,7 @@ export function createPostgresStore(
           insert into entity_external_ref (prisme_id, prisme_kind, kind, external_id)
           values (${input.initiativeId}, 'initiative', 'task', ${input.externalId})
           on conflict do nothing`;
+        await assertOwner(tx, input.initiativeId, input.externalId);
 
         await tx`
           update initiative
@@ -499,6 +543,7 @@ export function createPostgresStore(
           insert into entity_external_ref (prisme_id, prisme_kind, kind, external_id)
           values (${input.keyResultId}, 'key_result', 'task', ${input.externalId})
           on conflict do nothing`;
+        await assertOwner(tx, input.keyResultId, input.externalId);
         await tx`
           update key_result set external_anchor_id = ${input.externalId}
           where id = ${input.keyResultId}::uuid`;
@@ -585,8 +630,22 @@ export function createPostgresStore(
               observed_at = excluded.observed_at`;
         }
 
+        // Completed since they were last seen open: the tool returns them no
+        // more, and they are what progress is counted from.
+        for (const task of input.finished) {
+          await tx`
+            update task_mirror
+            set completed = true, completed_at = ${stamp(task.completedAt)}::timestamptz
+            where external_id = ${task.externalId}
+              and anchor_for = ${input.initiativeId}::uuid`;
+        }
+
         // Subtasks that left the subtree stop counting towards this initiative.
-        const present = input.subtree.map((task) => task.externalId);
+        const present = [
+          ...input.subtree.map((task) => task.externalId),
+          ...input.finished.map((task) => task.externalId),
+          ...input.undecided,
+        ];
         await tx`
           delete from task_mirror
           where anchor_for = ${input.initiativeId}::uuid

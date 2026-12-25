@@ -665,6 +665,7 @@ async function main(): Promise<number> {
        * a red CronJob over a capacity write would page somebody about the wrong
        * thing, and the plan still runs on whatever history is already stored.
        */
+      let completionsCurrent = false;
       if (mode === 'apply' && fullPass) {
         try {
           const refreshed = await refreshCapacity({
@@ -693,6 +694,8 @@ async function main(): Promise<number> {
             weeks: config.capacity.windowWeeks,
             now: new Date(),
           });
+          // A read that failed leaves the history as it was, and says so.
+          completionsCurrent = refreshed.fetched !== undefined;
           logger.info('capacity refreshed', {
             ...(refreshed.fetched === undefined ? {} : { fetched: refreshed.fetched }),
             ...(refreshed.fromLogOnly === undefined
@@ -719,6 +722,7 @@ async function main(): Promise<number> {
         // The same decision the reconcile function would take from the cursor;
         // passing it keeps the refresh above and the pass in agreement.
         ...(fullPass ? { full: true } : {}),
+        completionsCurrent,
         taskClient: createTaskToolClient({
           token: config.tasktoolApiToken as string,
           baseUrl: config.tasktoolBaseUrl,

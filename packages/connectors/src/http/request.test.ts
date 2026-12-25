@@ -218,3 +218,34 @@ describe('instrumentation', () => {
     expect(samples.map((sample) => sample.status)).toEqual(['error', 'error', 'error']);
   });
 });
+
+describe('a request that must not be sent twice', () => {
+  it('is not repeated when its outcome is unknown', async () => {
+    for (const outcome of [{ status: 502 }, { status: 408 }]) {
+      const transport = createSequenceTransport([outcome, ok({})]);
+      const { options, samples } = harness(transport.transport);
+      expect(await failureOf(executeJson(REQUEST, { ...options, repeatable: false }))).toBe(
+        'unavailable',
+      );
+      expect(samples).toHaveLength(1);
+    }
+
+    let sent = 0;
+    const { options } = harness(() => {
+      sent += 1;
+      return Promise.reject(new Error('timed out'));
+    });
+    expect(await failureOf(executeJson(REQUEST, { ...options, repeatable: false }))).toBe(
+      'transport',
+    );
+    expect(sent).toBe(1);
+  });
+
+  it('is still repeated after a 429, which says the work was not done', async () => {
+    const transport = createSequenceTransport([{ status: 429 }, ok({ done: true })]);
+    const { options } = harness(transport.transport);
+    await expect(executeJson(REQUEST, { ...options, repeatable: false })).resolves.toEqual({
+      done: true,
+    });
+  });
+});

@@ -2,6 +2,7 @@ import type { ExternalTask } from '@prisme/connectors';
 import type { TaskPatch } from '@prisme/connectors/write';
 import {
   isSameRenderedTitle,
+  isSameTitle,
   looksLikeKeyResult,
   mayCreateExternally,
   mayOverwrite,
@@ -25,7 +26,14 @@ import {
   withLabel,
   withoutLabel,
 } from './labels.js';
-import { descendantsOf, indexChildren, rollupOf, sameRollup } from './subtree.js';
+import {
+  descendantsOf,
+  goneSubtasks,
+  indexChildren,
+  rollupOf,
+  sameRollup,
+  sameSubtasks,
+} from './subtree.js';
 import {
   ACTION_TAGS,
   lastAppliedKey,
@@ -141,6 +149,17 @@ function value(raw: string | undefined): string | null {
   return raw ?? null;
 }
 
+/**
+ * The tool's title, or prisme's own when the two are the same title.
+ *
+ * What is read back is not byte for byte what was written: the connector
+ * normalises Unicode, and a trailing or doubled space is not a title's to keep.
+ * Compared raw, such a title is a conflict on every pass, for ever.
+ */
+function titleAsRead(ours: string, read: string): string {
+  return isSameTitle(ours, read) ? ours : read;
+}
+
 type Verdict = 'skip' | 'update' | 'conflict';
 
 /**
@@ -185,12 +204,15 @@ export function plan(
   // Absence from `tasks` is ambiguous between deleted and completed. The
   // completion history resolves it, so a finished task is recognised rather
   // than reviewed as missing on every pass forever. Absent means none known.
-  const completedTaskIds = observed.completedTaskIds ?? new Set<string>();
+  const completedTasks = observed.completedTasks ?? new Map<string, Date>();
 
   const boundIds = new Set<string>();
   for (const anchor of desired.anchors) {
     if (anchor.externalAnchorId !== undefined) boundIds.add(anchor.externalAnchorId);
   }
+
+  /** Tasks prisme made and did not record, linked back this pass: not an intent. */
+  const recovered = new Set<string>();
 
   const lastValueOf = (
     entityKind: string,
@@ -245,7 +267,7 @@ export function plan(
 
     const task = tasksById.get(anchor.externalAnchorId);
     if (task === undefined) {
-      if (completedTaskIds.has(anchor.externalAnchorId)) {
+      if (completedTasks.has(anchor.externalAnchorId)) {
         planCompletedAnchor(anchor, anchor.externalAnchorId);
         return;
       }
@@ -270,9 +292,67 @@ export function plan(
     planSubtree(anchor, task);
   }
 
+  /**
+   * The task prisme made for this initiative and never recorded.
+   *
+   * A create can be applied by the tool and still be unknown here: the answer
+   * was lost, or the pass died before the binding was written. The next pass's
+   * create would be a new command and make a second task, and the first one,
+   * wearing the anchor label and bound to nothing, would be captured as a new
+   * initiative. But it says whose it is: its first line is this initiative's
+   * backlink. Only an initiative prisme may create for can have one.
+   *
+   * Not one that is over: converting an initiative drops it and gives its task
+   * to another entity, so a task that still opens with its backlink is a copy
+   * the owner made, and binding it would rewrite that copy.
+   */
+  function unrecordedTaskOf(anchor: DesiredAnchor): ExternalTask | undefined {
+    if (
+      FINISHED_STATUSES.has(anchor.status) ||
+      !mayCreateExternally(
+        { id: anchor.initiativeId, origin: anchor.origin },
+        anchor.externalAnchorId,
+      )
+    ) {
+      return undefined;
+    }
+    const backlink = managedLine(config.baseUrl, anchor.initiativeId);
+    return observed.tasks
+      .filter(
+        (task) =>
+          firstLine(task.description.text) === backlink &&
+          !boundIds.has(task.externalId) &&
+          !desired.boundElsewhere.has(task.externalId),
+      )
+      .sort((left, right) => left.externalId.localeCompare(right.externalId))[0];
+  }
+
   function planUnlinked(anchor: DesiredAnchor): void {
     if (anchor.pendingExternalId !== undefined) {
       planPendingLink(anchor, anchor.pendingExternalId);
+      return;
+    }
+
+    const unrecorded = unrecordedTaskOf(anchor);
+    if (unrecorded !== undefined) {
+      recovered.add(unrecorded.externalId);
+      actions.push({
+        tag: 'adopt',
+        subject: 'initiative',
+        initiativeId: anchor.initiativeId,
+        externalId: unrecorded.externalId,
+        title: anchor.title,
+        detail: 'link to the task prisme already made for it — creates nothing',
+        operations: [
+          {
+            type: 'bind_ref',
+            initiativeId: anchor.initiativeId,
+            externalId: unrecorded.externalId,
+            match: 'own_backlink',
+          },
+        ],
+        lastApplied: [],
+      });
       return;
     }
 
@@ -410,7 +490,7 @@ export function plan(
   function planPendingLink(anchor: DesiredAnchor, externalId: string): void {
     const target = tasksById.get(externalId);
     if (target === undefined) {
-      if (completedTaskIds.has(externalId)) {
+      if (completedTasks.has(externalId)) {
         // The decision was taken while the task was still open and it was
         // completed before the link could be bound. Binding it then would
         // adopt finished work; there is nothing to link, and the reference
@@ -530,7 +610,7 @@ export function plan(
     if (keyResult.externalAnchorId !== undefined) {
       const task = tasksById.get(keyResult.externalAnchorId);
       if (task === undefined) {
-        if (completedTaskIds.has(keyResult.externalAnchorId)) {
+        if (completedTasks.has(keyResult.externalAnchorId)) {
           // Finished work. Its progress is the owner's (`progress_self`), so
           // there is nothing for prisme to write — and nothing to recreate.
           actions.push({
@@ -558,7 +638,7 @@ export function plan(
     if (keyResult.pendingExternalId !== undefined) {
       const externalId = keyResult.pendingExternalId;
       const target = tasksById.get(externalId);
-      if (target === undefined && completedTaskIds.has(externalId)) {
+      if (target === undefined && completedTasks.has(externalId)) {
         actions.push({
           ...base,
           tag: 'skip',
@@ -608,7 +688,7 @@ export function plan(
     }
     const parent = tasksById.get(keyResult.objectiveTaskId);
     if (parent === undefined) {
-      if (completedTaskIds.has(keyResult.objectiveTaskId)) {
+      if (completedTasks.has(keyResult.objectiveTaskId)) {
         // The objective's task is finished, so its key results get no new task
         // beneath it (ADR-0039) — the same answer as an objective that holds
         // none, reached from a fact instead of a guess.
@@ -803,7 +883,7 @@ export function plan(
     };
     const task = tasksById.get(externalId);
     if (task === undefined) {
-      if (completedTaskIds.has(externalId)) {
+      if (completedTasks.has(externalId)) {
         // Finished. Its deadline and backlink belong to work that is over, and
         // prisme does not write a completed task.
         actions.push({
@@ -903,9 +983,14 @@ export function plan(
     const labelled =
       hasLabel(task.labels, keyResultLabel) && !hasLabel(task.labels, config.anchorLabel);
     const diffs = [
-      diff('title', keyResult.statement, task.content, last('title'), 'title → statement', {
-        content: keyResult.statement,
-      }),
+      diff(
+        'title',
+        keyResult.statement,
+        titleAsRead(keyResult.statement, task.content),
+        last('title'),
+        'title → statement',
+        { content: keyResult.statement },
+      ),
       diff(
         'deadline',
         keyResult.deadline,
@@ -1004,7 +1089,7 @@ export function plan(
       diff(
         'title',
         anchor.title,
-        task.content,
+        titleAsRead(anchor.title, task.content),
         lastValueOf(ANCHOR, externalId, 'title'),
         `title → ${anchor.title}`,
         { content: anchor.title },
@@ -1255,7 +1340,9 @@ export function plan(
     operations.push({
       type: 'update_task',
       externalId: task.externalId,
-      patch: { labels: withoutLabel(task.labels, label) },
+      // The whole list is sent, so prisme's own label is in it: the list read
+      // from the tool may lack it, and `planFields` may have just added it.
+      patch: { labels: withLabel(withoutLabel(task.labels, label), config.anchorLabel) },
       initiativeId: anchor.initiativeId,
     });
 
@@ -1309,8 +1396,18 @@ export function plan(
       });
     }
 
-    const rollup = rollupOf(subtree);
-    if (!sameRollup(anchor.rollup, rollup)) {
+    const gone = goneSubtasks(
+      anchor.mirroredSubtasks ?? [],
+      tasksById,
+      completedTasks,
+      observed.completionsCurrent === true,
+      observed.deletedTaskIds,
+    );
+    const rollup = rollupOf(subtree, gone);
+    if (
+      !sameRollup(anchor.rollup, rollup) ||
+      !sameSubtasks(anchor.mirroredSubtasks, subtree, gone)
+    ) {
       actions.push({
         tag: 'update',
         subject: 'prisme',
@@ -1326,6 +1423,8 @@ export function plan(
             rollup,
             anchorTask: task,
             subtree,
+            finished: gone.finished,
+            undecided: gone.undecided,
           },
         ],
         lastApplied: [],
@@ -1351,6 +1450,7 @@ export function plan(
       .filter(
         (task) =>
           hasLabel(task.labels, config.anchorLabel) &&
+          !recovered.has(task.externalId) &&
           !boundIds.has(task.externalId) &&
           !desired.boundElsewhere.has(task.externalId) &&
           !task.completed,

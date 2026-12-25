@@ -222,7 +222,7 @@ describe('a task that left the active view', () => {
       desiredOf([anchorOf({ externalAnchorId: 'task-0001', status: overrides.status })]),
       new Map(),
       { taskToolToken: 'sync-token-0001', lastFullPassAt: new Date('2026-09-17T08:00:00Z') },
-      new Set(overrides.completed),
+      new Map(overrides.completed.map((id) => [id, new Date('2026-09-16T10:00:00Z')])),
     );
     const recorded = createRecordedTaskToolClient({
       fullSync: EMPTY_FULL_SYNC,
@@ -285,5 +285,50 @@ describe('a task that left the active view', () => {
 
     expect(result.drift).toBe(1);
     expect(result.report).toContain('will not recreate');
+  });
+});
+
+describe('a subtask completed in the task tool', () => {
+  it('becomes progress on the pass whose incremental read reports it', async () => {
+    const [task] = FULL_SYNC.items;
+    const child = { ...task, id: 'task-0002', parent_id: 'task-0001' };
+    const store = createRecordingStore(
+      desiredOf([
+        anchorOf({
+          externalAnchorId: 'task-0001',
+          rollup: { progress: 0, openTaskCount: 2 },
+          mirroredSubtasks: ['task-0002', 'task-0003'].map((externalId) => ({
+            externalId,
+            completed: false,
+            observedAt: new Date('2026-09-17T08:00:00Z'),
+          })),
+        }),
+      ]),
+      new Map(),
+      { taskToolToken: 'sync-token-0001', lastFullPassAt: new Date('2026-09-17T08:00:00Z') },
+    );
+    const recorded = createRecordedTaskToolClient({
+      fullSync: { ...FULL_SYNC, items: [task, child] },
+      incrementalSync: {
+        sync_token: 'sync-token-0002',
+        items: [
+          { ...child, id: 'task-0003', checked: true, completed_at: '2026-09-17T08:40:00.000000Z' },
+        ],
+      },
+    });
+    const { options } = optionsFor({ mode: 'apply', store, taskClient: recorded.client });
+
+    await reconcile(options);
+
+    expect(store.rollups).toEqual([
+      {
+        initiativeId: 'init-001',
+        rollup: {
+          progress: 50,
+          openTaskCount: 1,
+          lastActivity: new Date('2026-09-17T08:40:00Z'),
+        },
+      },
+    ]);
   });
 });
