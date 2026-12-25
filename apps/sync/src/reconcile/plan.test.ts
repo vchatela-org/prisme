@@ -13,7 +13,7 @@ import {
 } from '../test-support/builders.js';
 import { managedLine } from './description.js';
 import { plan } from './plan.js';
-import { changesOf, type Action, type Plan } from './types.js';
+import { changesOf, type ObservedState, type Action, type Plan } from './types.js';
 
 const NOTHING_APPLIED = new Map();
 
@@ -320,6 +320,85 @@ describe('the roll-up prisme derives from a subtree', () => {
     );
 
     expect(changesOf(result)).toHaveLength(0);
+  });
+});
+
+describe('a subtask that left the active view', () => {
+  // The tool's full sync returns active tasks only, so a finished subtask is
+  // absent exactly as a deleted one is.
+  const SEEN = new Date('2026-09-17T08:00:00Z');
+  const DONE = new Date('2026-09-17T08:30:00Z');
+  const anchor = anchorOf({
+    externalAnchorId: 'task-0001',
+    rollup: { progress: 0, openTaskCount: 2 },
+    mirroredSubtasks: ['task-0002', 'task-0003'].map((externalId) => ({
+      externalId,
+      completed: false,
+      observedAt: SEEN,
+    })),
+  });
+  const rollupWhen = (observed: Partial<ObservedState>) =>
+    changesOf(
+      plan(
+        desiredOf([anchor]),
+        {
+          tasks: [taskOf(), taskOf({ externalId: 'task-0003', parentId: 'task-0001', labels: [] })],
+          ...observed,
+        },
+        convergedAnchorState(),
+        CONFIG,
+      ),
+    ).find((action) => action.subject === 'prisme')?.operations[0];
+
+  it('counts as done when it was completed since it was last seen open', () => {
+    expect(rollupWhen({ completedTasks: new Map([['task-0002', DONE]]) })).toMatchObject({
+      rollup: { progress: 50, openTaskCount: 1, lastActivity: DONE },
+      finished: [{ externalId: 'task-0002', completedAt: DONE }],
+    });
+  });
+
+  it('still counts as done on the next pass, which has nothing left to say', () => {
+    const done = {
+      ...anchor,
+      rollup: { progress: 50, openTaskCount: 1, lastActivity: DONE },
+      mirroredSubtasks: [
+        { externalId: 'task-0002', completed: true, completedAt: DONE, observedAt: SEEN },
+        { externalId: 'task-0003', completed: false, observedAt: SEEN },
+      ],
+    };
+    const again = plan(
+      desiredOf([done]),
+      {
+        tasks: [taskOf(), taskOf({ externalId: 'task-0003', parentId: 'task-0001', labels: [] })],
+        completionsCurrent: true,
+      },
+      convergedAnchorState(),
+      CONFIG,
+    );
+    expect(changesOf(again)).toHaveLength(0);
+  });
+
+  it('is left as it was while the completion history is not up to date', () => {
+    expect(rollupWhen({})).toBeUndefined();
+  });
+
+  it('is forgotten once an up-to-date history holds no completion of it', () => {
+    expect(rollupWhen({ completionsCurrent: true })).toMatchObject({
+      rollup: { progress: 0, openTaskCount: 1 },
+      finished: [],
+      undecided: [],
+    });
+  });
+
+  it('is not done because an earlier occurrence of it was', () => {
+    // A recurring subtask completed before it was last seen open, then deleted.
+    const earlier = new Date('2026-09-10T08:00:00Z');
+    expect(
+      rollupWhen({
+        completedTasks: new Map([['task-0002', earlier]]),
+        completionsCurrent: true,
+      }),
+    ).toMatchObject({ rollup: { progress: 0, openTaskCount: 1 } });
   });
 });
 

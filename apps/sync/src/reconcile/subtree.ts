@@ -1,5 +1,5 @@
 import type { ExternalTask } from '@prisme/connectors';
-import type { Rollup } from './types.js';
+import type { MirroredSubtask, Rollup } from './types.js';
 
 /**
  * Subtrees and the roll-up derived from them.
@@ -73,17 +73,68 @@ export function descendantsOf(index: TaskIndex, rootId: string): readonly Extern
  * task — and inventing one from the fetch time would make every pass look like
  * activity.
  */
-export function rollupOf(subtree: readonly ExternalTask[]): Rollup {
-  const lastActivity = subtree
-    .map((task) => task.completedAt)
+export function rollupOf(subtree: readonly ExternalTask[], gone: GoneSubtasks = NONE_GONE): Rollup {
+  const lastActivity = [
+    ...subtree.map((task) => task.completedAt),
+    ...gone.finished.map((task) => task.completedAt),
+  ]
     .filter((at): at is Date => at !== undefined)
     .sort((left, right) => right.getTime() - left.getTime())[0];
 
   return rollupFromCounts(
-    subtree.length,
-    subtree.filter((task) => task.completed).length,
+    subtree.length + gone.finished.length + gone.undecided.length,
+    subtree.filter((task) => task.completed).length + gone.finished.length,
     lastActivity,
   );
+}
+
+/** Mirrored subtasks the active view no longer returns, sorted by what became of them. */
+export interface GoneSubtasks {
+  readonly finished: readonly { readonly externalId: string; readonly completedAt: Date }[];
+  readonly undecided: readonly string[];
+}
+
+const NONE_GONE: GoneSubtasks = { finished: [], undecided: [] };
+
+/**
+ * What became of the subtasks prisme mirrored and the tool no longer returns.
+ *
+ * The tool's full sync is the **active** view, so a completed subtask leaves it
+ * exactly as a deleted one does. Counting only what is returned made progress
+ * 0% forever: the total shrank with every subtask finished, and nothing was
+ * ever counted as done. Four cases:
+ *
+ *   - already mirrored as completed: still done;
+ *   - completed after prisme last saw it open: done, at that instant. An
+ *     earlier completion is a past occurrence of a recurring subtask, or one
+ *     that was reopened, and says nothing about why it is gone now;
+ *   - no such completion, and the history is not up to date: not known yet, so
+ *     it stays counted as it was until the next full pass answers;
+ *   - no such completion in an up-to-date history: deleted, and forgotten.
+ *
+ * A subtask that is still returned but moved out of the subtree is in
+ * `activeIds`, and is not this initiative's any more.
+ */
+export function goneSubtasks(
+  mirrored: readonly MirroredSubtask[],
+  activeIds: { has(externalId: string): boolean },
+  completedTasks: ReadonlyMap<string, Date>,
+  completionsCurrent: boolean,
+): GoneSubtasks {
+  const finished: { externalId: string; completedAt: Date }[] = [];
+  const undecided: string[] = [];
+  for (const task of mirrored) {
+    if (activeIds.has(task.externalId)) continue;
+    const completedAt = completedTasks.get(task.externalId);
+    if (task.completed && task.completedAt !== undefined) {
+      finished.push({ externalId: task.externalId, completedAt: task.completedAt });
+    } else if (completedAt !== undefined && completedAt > task.observedAt) {
+      finished.push({ externalId: task.externalId, completedAt });
+    } else if (!completionsCurrent) {
+      undecided.push(task.externalId);
+    }
+  }
+  return { finished, undecided };
 }
 
 /**

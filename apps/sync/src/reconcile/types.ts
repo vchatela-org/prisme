@@ -79,6 +79,16 @@ export interface DesiredAnchor {
   readonly pendingExternalId?: string | undefined;
   /** What prisme currently believes about the subtree, from `task_mirror`. */
   readonly rollup?: Rollup | undefined;
+  /** The subtasks {@link rollup} was counted from. Absent is none. */
+  readonly mirroredSubtasks?: readonly MirroredSubtask[] | undefined;
+}
+
+/** One subtask as `task_mirror` holds it: what prisme last saw, and when. */
+export interface MirroredSubtask {
+  readonly externalId: string;
+  readonly completed: boolean;
+  readonly completedAt?: Date | undefined;
+  readonly observedAt: Date;
 }
 
 /**
@@ -176,9 +186,17 @@ export interface ObservedState {
    * answers. A completed anchor is work that finished and moves its initiative
    * to `review`; a deleted one must never be recreated. This set is the fact
    * that resolves the ambiguity, read from prisme's own completion history
-   * (`completion_history`) rather than guessed. Absent means none are known.
+   * (`completion_history`) rather than guessed, with the instant of the latest
+   * completion. Absent means none are known.
    */
-  readonly completedTaskIds?: ReadonlySet<string> | undefined;
+  readonly completedTasks?: ReadonlyMap<string, Date> | undefined;
+  /**
+   * Whether the completion history was brought up to date before this plan,
+   * which happens on the daily full pass. Between two of them, a subtask that
+   * left the active view without a recorded completion is *not known yet*, not
+   * deleted. Absent is `false`.
+   */
+  readonly completionsCurrent?: boolean | undefined;
 }
 
 export type ActionTag = 'create' | 'adopt' | 'update' | 'skip' | 'review' | 'conflict';
@@ -214,7 +232,16 @@ export type Operation =
       readonly initiativeId: InitiativeId;
     }
   /** prisme-side only: bind an existing external object to an entity. Creates nothing. */
-  | { readonly type: 'bind_ref'; readonly initiativeId: InitiativeId; readonly externalId: string }
+  | {
+      readonly type: 'bind_ref';
+      readonly initiativeId: InitiativeId;
+      readonly externalId: string;
+      /**
+       * `own_backlink`: the task prisme made for this initiative and could not
+       * record. Absent is a link a person decided in the adoption queue.
+       */
+      readonly match?: 'own_backlink' | undefined;
+    }
   /** A key result's anchor task, made beneath its objective's task (S15, ADR-0038). */
   | {
       readonly type: 'create_key_result_anchor';
@@ -270,6 +297,10 @@ export type Operation =
       readonly rollup: Rollup;
       readonly anchorTask: ExternalTask;
       readonly subtree: readonly ExternalTask[];
+      /** Subtasks completed since prisme last saw them open: kept in the mirror, as done. */
+      readonly finished: readonly { readonly externalId: string; readonly completedAt: Date }[];
+      /** Subtasks that left the active view for a reason not known yet: kept as they are. */
+      readonly undecided: readonly string[];
     };
 
 /** Bookkeeping that follows a successful write, decided by the planner. */

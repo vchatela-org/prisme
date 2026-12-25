@@ -287,3 +287,42 @@ describe('a key result’s anchor (S15)', () => {
     expect(writer.writes).toHaveLength(0);
   });
 });
+
+describe('when one subtask is refused', () => {
+  it('writes the others, and remembers exactly the ones it wrote', async () => {
+    const store = createRecordingStore();
+    const inherited = plan(
+      desiredOf([
+        anchorOf({ externalAnchorId: 'task-0001', rollup: { progress: 0, openTaskCount: 3 } }),
+      ]),
+      observedOf([
+        taskOf(),
+        ...['task-0002', 'task-0003', 'task-0004'].map((externalId) =>
+          taskOf({ externalId, parentId: 'task-0001', priority: 'lowest', labels: [] }),
+        ),
+      ]),
+      convergedAnchorState(),
+      CONFIG,
+    );
+    const updated: string[] = [];
+    const writer: TaskToolWriter = {
+      createTask: () => Promise.reject(new Error('not in this plan')),
+      moveTask: () => Promise.reject(new Error('not in this plan')),
+      updateTask: (externalId) => {
+        if (externalId === 'task-0003') {
+          return Promise.reject(
+            new ConnectorError('refused', 'no', { tool: 'task', operation: 'update task' }),
+          );
+        }
+        updated.push(externalId);
+        return Promise.resolve();
+      },
+    };
+
+    const result = await apply(inherited, optionsFor(writer, store));
+
+    expect(updated).toEqual(['task-0002', 'task-0004']);
+    expect(store.lastAppliedWrites.map((write) => write.entityId)).toEqual(updated);
+    expect(result.failures).toHaveLength(1);
+  });
+});

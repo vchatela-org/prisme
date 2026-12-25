@@ -70,6 +70,8 @@ function krTask(overrides: Parameters<typeof taskOf>[0] = {}) {
   });
 }
 
+const COMPLETED_AT = new Date('2026-09-16T10:00:00Z');
+
 describe('a key result’s anchor', () => {
   it('is created beneath its objective’s task when it has neither a task nor a link', () => {
     const result = plan(
@@ -465,7 +467,7 @@ describe('a key result kept under a sub-objective (ADR-0039)', () => {
     // stops it being read as vanished on every pass.
     const result = plan(
       withKeyResults([keyResultOf({ externalAnchorId: 'task-kr' })]),
-      { tasks: [], completedTaskIds: new Set(['task-kr']) },
+      { tasks: [], completedTasks: new Map([['task-kr', COMPLETED_AT]]) },
       new Map(),
       CONFIG,
     );
@@ -482,7 +484,7 @@ describe('a key result kept under a sub-objective (ADR-0039)', () => {
   it('gives no new task beneath an objective’s task that was completed', () => {
     const result = plan(
       withKeyResults([keyResultOf()]),
-      { tasks: [], completedTaskIds: new Set([OBJECTIVE_TASK]) },
+      { tasks: [], completedTasks: new Map([[OBJECTIVE_TASK, COMPLETED_AT]]) },
       new Map(),
       CONFIG,
     );
