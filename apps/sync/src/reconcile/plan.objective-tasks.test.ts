@@ -40,6 +40,8 @@ function heldTask(overrides: Parameters<typeof taskOf>[0] = {}) {
   });
 }
 
+const COMPLETED_AT = new Date('2026-09-16T10:00:00Z');
+
 describe('an objective’s own task', () => {
   it('trades the anchor label and the initiative’s backlink for the objective’s, and sets the deadline', () => {
     const result = plan(
@@ -111,7 +113,7 @@ describe('an objective’s own task', () => {
   it('is a skip, not a review, when it was completed in the task tool', () => {
     const result = plan(
       withObjectiveTasks([objectiveTaskOf()]),
-      { tasks: [], completedTaskIds: new Set([TASK]) },
+      { tasks: [], completedTasks: new Map([[TASK, COMPLETED_AT]]) },
       new Map(),
       CONFIG,
     );

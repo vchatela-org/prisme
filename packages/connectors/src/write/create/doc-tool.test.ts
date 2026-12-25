@@ -76,10 +76,14 @@ interface World {
   /** The entries the store's database already holds. */
   readonly entries?: readonly unknown[];
   readonly titleProperties?: number;
+  /** The first create is applied, and its answer never arrives: a 502 instead. */
+  readonly firstAnswerLost?: boolean;
 }
 
 function harness(world: World = {}) {
   let created: Record<string, unknown> | undefined;
+  const entries = [...(world.entries ?? [])];
+  let creates = 0;
 
   const transport = createFixtureTransport([
     {
@@ -91,7 +95,11 @@ function harness(world: World = {}) {
           { title?: { text?: { content?: string } }[] }
         >;
         const title = properties['title']?.title?.[0]?.text?.content;
-        return { body: JSON.stringify(entry('made-page-0001', title ?? '')) };
+        creates += 1;
+        const made = entry(`made-page-000${String(creates)}`, title ?? '');
+        entries.push(made);
+        if (world.firstAnswerLost === true && creates === 1) return { status: 502, body: '' };
+        return { body: JSON.stringify(made) };
       },
     },
     {
@@ -101,7 +109,7 @@ function harness(world: World = {}) {
         const sent = JSON.parse(request.body ?? '{}') as {
           filter: { title: { equals: string } };
         };
-        const results = (world.entries ?? []).filter(
+        const results = entries.filter(
           (candidate) => titleOf(candidate) === sent.filter.title.equals,
         );
         return {
@@ -120,9 +128,10 @@ function harness(world: World = {}) {
     token: 'recorded-fixture-token',
     bindings: createRecordedBindings(),
     transport: transport.transport,
+    sleep: () => Promise.resolve(),
   });
 
-  return { client, transport, created: () => created };
+  return { client, transport, created: () => created, creates: () => creates };
 }
 
 const REQUEST = {
@@ -189,6 +198,19 @@ describe('creating a narrative page', () => {
 
     expect(page.externalId).toBe('existing-1');
     expect(transport.requests.some((request) => request.url.endsWith('/v1/pages'))).toBe(false);
+  });
+
+  it('makes one page when the answer to the create is lost, and finds it on the next pass', async () => {
+    // The tool applied the create and answered 502. Sending it again would make
+    // a second page: the lookup above ran before the first one existed.
+    const { client, creates } = harness({ firstAnswerLost: true });
+
+    await expect(client.createPage(REQUEST)).rejects.toThrow(/server error/);
+    expect(creates()).toBe(1);
+
+    const page = await client.createPage(REQUEST);
+    expect(page.externalId).toBe('made-page-0001');
+    expect(creates()).toBe(1);
   });
 
   it('asks the database for exact title matches and for the title property only', async () => {

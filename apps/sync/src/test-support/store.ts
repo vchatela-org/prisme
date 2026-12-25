@@ -42,8 +42,8 @@ export function createRecordingStore(
   desired: DesiredState = { anchors: [], areaByLocation: new Map(), boundElsewhere: new Set() },
   lastApplied: LastAppliedIndex = new Map(),
   cursor: SyncCursor = {},
-  /** External ids prisme has recorded as completed, as `completion_history` would answer. */
-  completedTaskIds: ReadonlySet<string> = new Set(),
+  /** External ids prisme has recorded as completed, and when last, as `completion_history` would answer. */
+  completedTasks: ReadonlyMap<string, Date> = new Map(),
 ): RecordingStore {
   const binds: BindRefInput[] = [];
   const keyResultBinds: { keyResultId: string; externalId: string }[] = [];
@@ -77,8 +77,8 @@ export function createRecordingStore(
       cursors.push(cursor);
       return Promise.resolve();
     },
-    loadCompletedTaskIds: (externalIds) =>
-      Promise.resolve(new Set(externalIds.filter((id) => completedTaskIds.has(id)))),
+    loadCompletedTasks: (externalIds) =>
+      Promise.resolve(new Map([...completedTasks].filter(([id]) => externalIds.includes(id)))),
     bindExternalRef: (input) => {
       binds.push(input);
       return Promise.resolve();

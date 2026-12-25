@@ -16,6 +16,9 @@ import type { HttpRequest, Transport } from './transport.js';
  * | other 4xx | Fail. The request is wrong; sending it again will not fix it |
  * | transport error | Back off and retry — a reset connection is not a verdict |
  *
+ * With `repeatable: false` the 408/5xx and transport rows do not retry either:
+ * the request may have been applied, and sending it again would apply it twice.
+ *
  * The invalid-token row is the one worth stating twice. Retrying a rejected
  * credential is how an integration gets locked out, and a lockout on asset A1
  * (docs/14-threat-model.md §1) takes a human with a browser to undo. The run
@@ -28,6 +31,12 @@ export interface RequestOptions {
   readonly operation: string;
   readonly transport: Transport;
   readonly retry?: RetryPolicy | undefined;
+  /**
+   * `false` for a request that must not be sent twice when its outcome is
+   * unknown — a create the tool offers no idempotency key for. A `429` is still
+   * retried: the tool says it did not do the work. Default `true`.
+   */
+  readonly repeatable?: boolean | undefined;
   readonly metrics?: ConnectorMetrics | undefined;
   /** Injected so tests neither sleep nor flake. */
   readonly sleep?: ((ms: number) => Promise<void>) | undefined;
@@ -50,6 +59,7 @@ export async function executeJson(request: HttpRequest, options: RequestOptions)
   const now = options.now ?? (() => new Date());
   const { tool, operation } = options;
   const errorInit = { tool, operation };
+  const repeatable = options.repeatable ?? true;
 
   let lastError: ConnectorError | undefined;
 
@@ -72,7 +82,7 @@ export async function executeJson(request: HttpRequest, options: RequestOptions)
         ...errorInit,
         cause,
       });
-      if (attempt < policy.maxAttempts) {
+      if (repeatable && attempt < policy.maxAttempts) {
         await sleep(backoffDelayMs(attempt, policy, random));
         continue;
       }
@@ -114,7 +124,7 @@ export async function executeJson(request: HttpRequest, options: RequestOptions)
         ...errorInit,
         status: response.status,
       });
-      if (attempt >= policy.maxAttempts) throw lastError;
+      if (!repeatable || attempt >= policy.maxAttempts) throw lastError;
       await sleep(backoffDelayMs(attempt, policy, random));
       continue;
     }

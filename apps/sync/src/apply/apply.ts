@@ -69,6 +69,11 @@ function stopsThePass(error: unknown): boolean {
   return isConnectorError(error) && error.failure === 'invalid_token';
 }
 
+/** The tool answered, and said no to this one request. */
+function isRefusal(error: unknown): boolean {
+  return isConnectorError(error) && error.failure === 'refused';
+}
+
 export async function apply(plan: Plan, options: ApplyOptions): Promise<ApplyResult> {
   const empty: ApplyResult = { applied: 0, operations: 0, conflicts: 0, failures: [] };
 
@@ -105,18 +110,44 @@ export async function apply(plan: Plan, options: ApplyOptions): Promise<ApplyRes
       // A create does not know its own external id until the tool answers, so
       // the bookkeeping it asks for is resolved against what came back.
       let createdId: string | undefined;
+      // Which tasks were written, and the failure to report, for an action whose
+      // operations are one independent write per subtask.
+      const written = new Set<string>();
+      let refused: { readonly error: unknown } | undefined;
 
       // The initiative these calls are made for, so the audit of outward
       // writes can say so (ADR-0031). The writer ports do not take it.
       await withWriteSubject(subjectOf(action), async () => {
         for (const operation of action.operations) {
-          createdId = (await run(operation, action, createdId)) ?? createdId;
+          try {
+            createdId = (await run(operation, action, createdId)) ?? createdId;
+          } catch (error) {
+            // One subtask the tool refuses must not keep the others from
+            // following their initiative, on this pass and on every next one.
+            // Any other failure is not about that subtask: a rejected token
+            // stops the pass, and a tool that is not answering has already used
+            // up its retries, so it is not asked again for each one left.
+            if (action.subject !== 'subtree') throw error;
+            if (!isRefusal(error)) {
+              refused = { error };
+              break;
+            }
+            refused ??= { error };
+            continue;
+          }
           operations += 1;
+          if (operation.type === 'update_task') written.add(operation.externalId);
         }
       });
 
-      const writes = resolve(action.lastApplied, createdId);
+      // What was written is recorded even when another subtask was refused: a
+      // written priority with no `last_applied` reads as one chosen by hand,
+      // and prisme would never touch it again.
+      const writes = resolve(action.lastApplied, createdId).filter(
+        (write) => action.subject !== 'subtree' || written.has(write.entityId),
+      );
       if (writes.length > 0) await options.store.recordLastApplied(writes, at);
+      if (refused !== undefined) throw refused.error;
 
       if (action.conflict !== undefined) {
         await options.store.recordConflict(action.conflict, at);
@@ -231,8 +262,11 @@ export async function apply(plan: Plan, options: ApplyOptions): Promise<ApplyRes
         await options.store.bindExternalRef({
           initiativeId: operation.initiativeId,
           externalId: operation.externalId,
-          // A decision the adoption queue already took, executed here.
-          link: { matchRule: 'manual', confidence: 'certain', decidedBy: 'human' },
+          // A decision the adoption queue already took, executed here. The task
+          // prisme made itself was matched with nothing, like any create.
+          ...(operation.match === 'own_backlink'
+            ? {}
+            : { link: { matchRule: 'manual', confidence: 'certain', decidedBy: 'human' } }),
           at,
         });
         return undefined;
@@ -298,6 +332,8 @@ export async function apply(plan: Plan, options: ApplyOptions): Promise<ApplyRes
           rollup: operation.rollup,
           anchorTask: operation.anchorTask,
           subtree: operation.subtree,
+          finished: operation.finished,
+          undecided: operation.undecided,
           at,
         });
         return undefined;
