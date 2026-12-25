@@ -182,6 +182,7 @@ export function createDocToolClient(options: DocToolClientOptions): DocToolClien
     path: string,
     operation: string,
     body?: unknown,
+    repeatable = true,
   ): Promise<unknown> =>
     executeJson(
       {
@@ -190,7 +191,7 @@ export function createDocToolClient(options: DocToolClientOptions): DocToolClien
         headers,
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       },
-      requestOptions(operation),
+      { ...requestOptions(operation), repeatable },
     );
 
   /** Refuses a cursor that repeats, and a result set that will not end. */
@@ -681,7 +682,9 @@ export function createDocToolClient(options: DocToolClientOptions): DocToolClien
      *     already a live entry with this title in this database", which is a
      *     question about the world rather than about the request (ADR-0009,
      *     ADR-0030 rule 6). That is what this does, and it is why the operation
-     *     is safe to run twice.
+     *     is safe to run twice. The `POST` itself is therefore **not** re-sent
+     *     when its outcome is unknown: a second send would skip the question. It
+     *     fails, the ledger keeps the intent, and the next pass asks again.
      */
     async createPage(input: CreatePageInput): Promise<DocPage> {
       const operation = 'create page';
@@ -693,13 +696,19 @@ export function createDocToolClient(options: DocToolClientOptions): DocToolClien
       const existing = await findLiveEntry(dataSourceId, titleProperty, input.title, operation);
       if (existing !== undefined) return entryOf(existing, operation);
 
-      const body = await send('POST', '/v1/pages', operation, {
-        parent: { type: 'data_source_id', data_source_id: dataSourceId },
-        properties: {
-          [titleProperty]: { title: [{ type: 'text', text: { content: input.title } }] },
+      const body = await send(
+        'POST',
+        '/v1/pages',
+        operation,
+        {
+          parent: { type: 'data_source_id', data_source_id: dataSourceId },
+          properties: {
+            [titleProperty]: { title: [{ type: 'text', text: { content: input.title } }] },
+          },
+          template: { type: 'template_id', template_id: input.templateId },
         },
-        template: { type: 'template_id', template_id: input.templateId },
-      });
+        false,
+      );
 
       return entryOf(
         parseOrThrow(wirePageSchema, body, { tool: 'doc', operation, shape: 'page' }),

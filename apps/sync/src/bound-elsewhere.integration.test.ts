@@ -1,6 +1,7 @@
 import type postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createPostgresStore } from './state/postgres.js';
+import { taskOf } from './test-support/builders.js';
 import {
   describeWithDatabase,
   openTestDatabase,
@@ -178,5 +179,83 @@ describeOrSkip('tasks bound to something other than an initiative', () => {
     });
     expect(desired.boundElsewhere.has('task-invented-objective')).toBe(true);
     expect(desired.boundElsewhere.has('task-invented-later')).toBe(true);
+  });
+
+  it('refuses to bind a task another entity already holds, and changes nothing', async () => {
+    await client`insert into area (key, name, kind) values ('craft', 'Invented craft', 'area')`;
+    const [initiative] = await client<{ id: string }[]>`
+      insert into initiative
+        (title, area_key, status, value, time_criticality, risk, size, origin)
+      values ('Invented initiative', 'craft', 'next', 3, 3, 3, 3, 'adopted')
+      returning id::text`;
+    await client`
+      insert into entity_external_ref (prisme_id, prisme_kind, kind, external_id)
+      values ('kr-invented', 'key_result', 'task', 'task-invented-taken')`;
+    const store = createPostgresStore(client);
+    const id = initiative?.id as string;
+    const at = new Date('2026-10-28T09:00:00Z');
+
+    await expect(
+      store.bindExternalRef({ initiativeId: id, externalId: 'task-invented-taken', at }),
+    ).rejects.toThrow(/already bound to another entity/);
+    const [row] = await client<{ external_anchor_id: string | null }[]>`
+      select external_anchor_id from initiative where id = ${id}::uuid`;
+    expect(row?.external_anchor_id).toBeNull();
+
+    // The same binding twice is still a no-op.
+    await store.bindExternalRef({ initiativeId: id, externalId: 'task-invented-free', at });
+    await store.bindExternalRef({ initiativeId: id, externalId: 'task-invented-free', at });
+  });
+
+  /** Progress: a finished subtask stays in the mirror as done, a deleted one leaves it. */
+  it('keeps finished and undecided subtasks in the mirror, and forgets the others', async () => {
+    await client`insert into area (key, name, kind) values ('craft', 'Invented craft', 'area')`;
+    const [initiative] = await client<{ id: string }[]>`
+      insert into initiative
+        (title, area_key, status, value, time_criticality, risk, size, origin)
+      values ('Invented initiative', 'craft', 'next', 3, 3, 3, 3, 'adopted')
+      returning id::text`;
+    const id = initiative?.id as string;
+    const store = createPostgresStore(client);
+    const subtasks = ['open', 'done', 'unknown', 'deleted'].map((name) =>
+      taskOf({ externalId: `task-invented-${name}`, parentId: 'task-invented-anchor' }),
+    );
+    const mirror = {
+      initiativeId: id,
+      areaKey: 'craft',
+      rollup: { progress: 0, openTaskCount: 4 },
+      anchorTask: taskOf({ externalId: 'task-invented-anchor' }),
+      subtree: subtasks,
+      finished: [],
+      undecided: [],
+      at: new Date('2026-10-28T09:00:00Z'),
+    };
+    await store.recordRollup(mirror);
+
+    const completedAt = new Date('2026-10-28T09:10:00.123Z');
+    await client`
+      insert into completion_history (external_task_id, completed_at) values
+        ('task-invented-done', ${completedAt.toISOString()}::timestamptz),
+        ('task-invented-done', '2026-10-01T09:00:00Z'::timestamptz)`;
+    const completed = await store.loadCompletedTasks(['task-invented-done', 'task-invented-open']);
+    expect([...completed]).toEqual([['task-invented-done', completedAt]]);
+
+    await store.recordRollup({
+      ...mirror,
+      subtree: subtasks.slice(0, 1),
+      finished: [{ externalId: 'task-invented-done', completedAt }],
+      undecided: ['task-invented-unknown'],
+      at: new Date('2026-10-28T09:15:00Z'),
+    });
+
+    const [anchor] = (await store.loadDesired()).anchors;
+    expect(anchor?.rollup).toEqual({ progress: 33, openTaskCount: 2, lastActivity: completedAt });
+    expect(
+      anchor?.mirroredSubtasks?.map((subtask) => [subtask.externalId, subtask.completed]),
+    ).toEqual([
+      ['task-invented-done', true],
+      ['task-invented-open', false],
+      ['task-invented-unknown', false],
+    ]);
   });
 });

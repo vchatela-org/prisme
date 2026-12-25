@@ -213,3 +213,34 @@ describe('the intent channel: edits that are requests, not conflicts', () => {
     expect(changesOf(result)).toHaveLength(0);
   });
 });
+
+describe('what is not an edit', () => {
+  it('is the same title read back in another Unicode form, or without a stray space', () => {
+    // The connector normalises what it reads; the title in prisme is as typed.
+    const typed = 'Pre\u0301parer la suite ';
+    const result = plan(
+      desiredOf([anchorOf({ ...ANCHORED, title: typed })]),
+      observedOf([taskOf({ content: 'Pr\u00e9parer la suite', deadline: day('2026-10-01') })]),
+      convergedAnchorState('task-0001', { title: typed, deadline: day('2026-10-01') }),
+      CONFIG,
+    );
+    expect(changesOf(result)).toHaveLength(0);
+  });
+});
+
+describe('a status request on an anchor that lost its label', () => {
+  it('consumes the request and leaves the anchor label on', () => {
+    const result = planOf(
+      taskOf({ labels: ['home', 'prisme:status:waiting'], deadline: day('2026-10-01') }),
+    );
+    const lists = result.actions
+      .flatMap((action) => action.operations)
+      .flatMap((operation) =>
+        operation.type === 'update_task' && operation.patch.labels !== undefined
+          ? [operation.patch.labels]
+          : [],
+      );
+    // Two writes of the whole list; the last one is what the task keeps.
+    expect(lists.at(-1)).toEqual(['home', 'prisme']);
+  });
+});

@@ -5,7 +5,13 @@ import type { ReconcilerStore } from './apply/ports.js';
 import { formatPlan } from './reconcile/format.js';
 import { DEFAULT_ANCHOR_LABEL, DEFAULT_STATUS_REQUEST_PREFIX } from './reconcile/labels.js';
 import { plan } from './reconcile/plan.js';
-import { changesOf, type DesiredState, type Plan, type PlannerConfig } from './reconcile/types.js';
+import {
+  changesOf,
+  type Action,
+  type DesiredState,
+  type Plan,
+  type PlannerConfig,
+} from './reconcile/types.js';
 
 /**
  * One reconciler pass, end to end: read, plan, optionally apply, report.
@@ -38,6 +44,12 @@ export interface ReconcileOptions {
   readonly mode: 'plan' | 'apply';
   /** Force a full pass. The daily one is decided from the cursor. */
   readonly full?: boolean | undefined;
+  /**
+   * The caller brought `completion_history` up to date just before this pass.
+   * Only then does "no completion recorded" mean a subtask was deleted; a pass
+   * that did not refresh it keeps counting the subtask until one does.
+   */
+  readonly completionsCurrent?: boolean | undefined;
   readonly store: ReconcilerStore;
   readonly taskClient: TaskToolClient;
   readonly writer: TaskToolWriter;
@@ -67,7 +79,7 @@ export function isFullPassDue(lastFullPassAt: Date | undefined, now: Date): bool
   return now.getTime() - lastFullPassAt.getTime() >= DAY_MS;
 }
 
-/** Every external task id prisme's desired state points at, whatever entity holds it. */
+/** Every external task id prisme's desired state points at or counts, whatever entity holds it. */
 function referencedTaskIds(desired: DesiredState): Set<string> {
   const ids = new Set<string>();
   for (const anchor of desired.anchors) {
@@ -80,6 +92,11 @@ function referencedTaskIds(desired: DesiredState): Set<string> {
     if (keyResult.objectiveTaskId !== undefined) ids.add(keyResult.objectiveTaskId);
   }
   for (const objectiveTask of desired.objectiveTasks ?? []) ids.add(objectiveTask.externalTaskId);
+  // The subtasks progress is counted from: a finished one leaves the active
+  // view too, and only its completion says it was done rather than deleted.
+  for (const anchor of desired.anchors) {
+    for (const subtask of anchor.mirroredSubtasks ?? []) ids.add(subtask.externalId);
+  }
   return ids;
 }
 
@@ -104,11 +121,25 @@ async function completedOfAbsent(
   desired: DesiredState,
   tasks: readonly { readonly externalId: string }[],
   store: ReconcilerStore,
-): Promise<ReadonlySet<string>> {
+): Promise<ReadonlyMap<string, Date>> {
   const present = new Set(tasks.map((task) => task.externalId));
   const absent = [...referencedTaskIds(desired)].filter((id) => !present.has(id));
-  if (absent.length === 0) return new Set<string>();
-  return store.loadCompletedTaskIds(absent);
+  if (absent.length === 0) return new Map<string, Date>();
+  return store.loadCompletedTasks(absent);
+}
+
+/**
+ * A roll-up line names the anchor, and it is a **subtask** that changed. When
+ * the incremental read mentioned one, or the completion history holds it, the
+ * incremental path missed nothing and the anchor is not drift.
+ */
+function isExplainedRollup(action: Action, changed: ReadonlySet<string>): boolean {
+  return action.operations.some(
+    (operation) =>
+      operation.type === 'record_rollup' &&
+      (operation.finished.length > 0 ||
+        operation.subtree.some((task) => changed.has(task.externalId))),
+  );
 }
 
 export async function reconcile(options: ReconcileOptions): Promise<ReconcileResult> {
@@ -123,14 +154,16 @@ export async function reconcile(options: ReconcileOptions): Promise<ReconcileRes
 
   // The incremental read is a measurement, not the source of truth, and it
   // moves a cursor — so it happens only where side effects are allowed.
-  const changed =
+  const taskChanges =
     options.mode === 'apply'
-      ? new Set(
-          (await options.taskClient.syncIncremental(cursor.taskToolToken)).changes
-            .filter((change) => change.kind === 'task')
-            .map((change) => change.task.externalId),
+      ? (await options.taskClient.syncIncremental(cursor.taskToolToken)).changes.filter(
+          (change) => change.kind === 'task',
         )
       : undefined;
+  const changed =
+    taskChanges === undefined
+      ? undefined
+      : new Set(taskChanges.map((change) => change.task.externalId));
 
   const snapshot = await options.taskClient.fetchAll();
 
@@ -144,11 +177,25 @@ export async function reconcile(options: ReconcileOptions): Promise<ReconcileRes
   // prisme's own completion history. This is what stops a completed task being
   // read as a vanished one on every pass, and what lets the drift gauge fall
   // back to zero once the completion is known.
-  const completedTaskIds = await completedOfAbsent(desired, snapshot.tasks, options.store);
+  const completedTasks = new Map(await completedOfAbsent(desired, snapshot.tasks, options.store));
+  // What the incremental read just reported is known now, hours before the
+  // daily refresh brings the history up to date.
+  const deletedTaskIds = new Set<string>();
+  for (const change of taskChanges ?? []) {
+    if (change.deleted) deletedTaskIds.add(change.task.externalId);
+    else if (change.task.completed) {
+      completedTasks.set(change.task.externalId, change.task.completedAt ?? startedAt);
+    }
+  }
 
   const result = plan(
     desired,
-    { tasks: snapshot.tasks, completedTaskIds },
+    {
+      tasks: snapshot.tasks,
+      completedTasks,
+      completionsCurrent: options.completionsCurrent === true,
+      deletedTaskIds,
+    },
     lastApplied,
     plannerConfig,
   );
@@ -158,6 +205,7 @@ export async function reconcile(options: ReconcileOptions): Promise<ReconcileRes
       ? 0
       : new Set(
           changesOf(result)
+            .filter((action) => !isExplainedRollup(action, changed))
             .map((action) => action.externalId)
             .filter((id): id is string => id !== undefined && !changed.has(id)),
         ).size;
