@@ -1,3 +1,4 @@
+import { ritualPeriodOf } from '@prisme/domain';
 import type { Completion, DocToolClient, TaskToolClient } from '@prisme/connectors';
 import { attribute, type AttributionResult } from './attribute.js';
 import { readCompletions, readOpenTaskLocations } from './completions.js';
@@ -126,8 +127,8 @@ export function toStoredCompletion(completion: Completion): StoredCompletion {
   };
 }
 
-/** Midnight UTC on a `YYYY-MM-DD` week start — the instant `weekBounds`' text names. */
-function mondayInstant(day: string): Date {
+/** Midnight UTC on a `YYYY-MM-DD` day. */
+function dayInstant(day: string): Date {
   return new Date(`${day}T00:00:00.000Z`);
 }
 
@@ -234,17 +235,28 @@ export interface MaterialiseResult {
  * read — reading only from the instant given rewrote the first week from the
  * part of it after that instant. The trailing refresh starts mid-week on six
  * days out of seven, so the week it began in lost its earlier days every
- * night. Adherence keeps the instant range: it filters to it itself.
+ * night. Adherence is read from the start of the period the range begins in,
+ * for every ritual, so that period is complete too; `reconstructAdherence`
+ * emits only the periods in the range.
  */
 export async function materialise(options: MaterialiseOptions): Promise<MaterialiseResult> {
   const covered = { from: options.from, to: options.to };
   const [fromWeek, toWeek] = weekBounds(covered);
 
-  const [stored, areaMap, rituals] = await Promise.all([
-    options.store.loadCompletions(mondayInstant(fromWeek), mondayInstant(toWeek)),
+  const [areaMap, rituals] = await Promise.all([
     options.store.loadAreaMap(),
     options.store.loadRituals(),
   ]);
+
+  // A period is recorded whole or not at all: the row for the period the range
+  // starts in is rewritten, so every completion since that period began is read.
+  const weeksFrom = dayInstant(fromWeek);
+  const adherenceFrom = rituals
+    .filter((ritual) => ritual.externalTaskId !== undefined)
+    .map((ritual) => dayInstant(ritualPeriodOf(ritual.cadence, covered.from).periodStart))
+    .reduce((first, start) => (start < first ? start : first), weeksFrom);
+
+  const stored = await options.store.loadCompletions(adherenceFrom, dayInstant(toWeek));
 
   const declared = await declaredMinutesFromProcesses(rituals, {
     ...(options.docClient === undefined ? {} : { docClient: options.docClient }),
@@ -258,17 +270,31 @@ export async function materialise(options: MaterialiseOptions): Promise<Material
     if (ritual.externalTaskId !== undefined) ritualByTask.set(ritual.externalTaskId, ritual.id);
   }
 
-  const attribution = attribute(stored, {
+  const context = {
     areaByLocation: areaMap.areaByLocation,
     kindByArea: areaMap.kindByArea,
     ritualByTask,
     declaredMinutesByTask: declared.byTask,
     defaultMinutes: options.defaultMinutes,
     ...(areaMap.signalsLabel === undefined ? {} : { signalsLabel: areaMap.signalsLabel }),
-  });
+  };
+  const attribution = attribute(
+    stored.filter((completion) => completion.completedAt >= weeksFrom),
+    context,
+  );
+  // The earlier completions only complete the first period for adherence; the
+  // weeks and the capacity rows are written from the range alone.
+  const earlier = attribute(
+    stored.filter((completion) => completion.completedAt < weeksFrom),
+    context,
+  );
 
   const weeks = weeklyCapacity(attribution.attributed);
-  const adherence = reconstructAdherence(rituals, attribution.attributed, covered);
+  const adherence = reconstructAdherence(
+    rituals,
+    [...earlier.attributed, ...attribution.attributed],
+    covered,
+  );
 
   await options.store.replaceMaterialised({
     weeks,
