@@ -34,6 +34,12 @@ export const calendarDate = z
 /** ISO-8601 with an offset, as `Date.prototype.toISOString` writes it. */
 export const instant = z.string().min(20);
 
+/** An instant a caller sends: parsed, where `instant` only describes what the API writes. */
+export const requestInstant = z.iso.datetime({ offset: true });
+
+/** A percentage stored as a whole number. */
+export const wholePercentage = z.int().min(0).max(100);
+
 export const areaKey = z
   .string()
   .min(1)

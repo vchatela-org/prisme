@@ -1051,6 +1051,7 @@ export function createPostgresStore(client: Sql): ApiStore {
           update initiative set
             status = ${to},
             done_at = case
+                        when ${to}::text = 'done' and status <> 'done' then ${stamp(at)}::date
                         when ${to}::text = 'done' then coalesce(done_at, ${stamp(at)}::date)
                         else done_at
                       end,

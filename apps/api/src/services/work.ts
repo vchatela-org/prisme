@@ -523,16 +523,19 @@ export function createWorkService(
       // score here with a different tie-break would produce a second ordering
       // of the same data, and the one a person reads on this screen would not
       // be the one that chose their week (packages/domain selection §1).
+      // Work with no deadline, or no rank, is last in both directions: the
+      // direction only orders the work that has the thing being sorted by.
       const ordered = [...rows];
       const sign = query.direction === 'asc' ? 1 : -1;
       if (query.sort === 'score') {
         ordered.sort((left, right) => {
-          const leftRank = left.rank ?? Number.MAX_SAFE_INTEGER;
-          const rightRank = right.rank ?? Number.MAX_SAFE_INTEGER;
-          return (leftRank - rightRank) * (query.direction === 'asc' ? 1 : -1);
+          if (left.rank === null || right.rank === null) {
+            return (left.rank === null ? 1 : 0) - (right.rank === null ? 1 : 0);
+          }
+          return (left.rank - right.rank) * sign;
         });
       } else {
-        ordered.sort((left, right) => compare(left, right, query.sort) * sign);
+        ordered.sort((left, right) => compare(left, right, query.sort, sign));
       }
 
       const window = ordered.slice(query.page.offset, query.page.offset + query.page.limit);
@@ -610,11 +613,18 @@ export function createWorkService(
         if (project === undefined) throw notFound('project', input.projectId);
       }
 
+      // A dependency named twice is one dependency.
+      const dependsOn = [...new Set(input.dependsOn)];
+
       // The write-time cycle gate, run before the insert rather than after —
       // the database trigger would refuse it too, but a domain error names the
       // path, and the path is the fix.
-      if (input.dependsOn.length > 0) {
+      if (dependsOn.length > 0) {
         const existing = await store.initiatives.list({});
+        const known = new Set(existing.map((initiative) => initiative.id));
+        for (const dependency of dependsOn) {
+          if (!known.has(dependency)) throw notFound('initiative', dependency);
+        }
         const prospective: Initiative[] = [
           ...existing.map(toDomain),
           {
@@ -626,7 +636,7 @@ export function createWorkService(
             timeCriticality: 1,
             risk: 1,
             size: 1,
-            dependsOn: input.dependsOn,
+            dependsOn,
             origin: 'created_in_prisme',
           },
         ];
@@ -637,7 +647,11 @@ export function createWorkService(
         }
       }
 
-      const created = await store.initiatives.create({ ...input, origin: 'created_in_prisme' });
+      const created = await store.initiatives.create({
+        ...input,
+        dependsOn,
+        origin: 'created_in_prisme',
+      });
       return dtoOf(await ranking(now), created.id);
     },
 
@@ -645,6 +659,10 @@ export function createWorkService(
       if (input.areaKey !== undefined) {
         const area = await store.areas.get(input.areaKey);
         if (area === undefined) throw notFound('area', input.areaKey);
+      }
+      if (input.projectId !== undefined && input.projectId !== null) {
+        const project = await store.projects.get(input.projectId);
+        if (project === undefined) throw notFound('project', input.projectId);
       }
       const updated = await store.initiatives.update(id, input);
       if (updated === undefined) throw notFound('initiative', id);
@@ -721,14 +739,19 @@ export function createWorkService(
       const record = await store.initiatives.get(id);
       if (record === undefined) throw notFound('initiative', id);
 
+      // A dependency named twice is one dependency.
+      const unique = [...new Set(dependsOn)];
+
       const existing = await store.initiatives.list({});
       const known = new Set(existing.map((initiative) => initiative.id));
-      for (const dependency of dependsOn) {
+      for (const dependency of unique) {
         if (!known.has(dependency)) throw notFound('initiative', dependency);
       }
 
       const prospective = existing.map((initiative) =>
-        initiative.id === id ? { ...toDomain(initiative), dependsOn } : toDomain(initiative),
+        initiative.id === id
+          ? { ...toDomain(initiative), dependsOn: unique }
+          : toDomain(initiative),
       );
       try {
         assertAcyclic(prospective);
@@ -736,7 +759,7 @@ export function createWorkService(
         asApiError(error);
       }
 
-      await store.initiatives.replaceDependencies(id, dependsOn);
+      await store.initiatives.replaceDependencies(id, unique);
       const snapshot = await ranking(now);
       return dtoOf(snapshot, id);
     },
@@ -835,7 +858,12 @@ function toDomain(record: {
   };
 }
 
-function compare(left: BacklogEntryShape, right: BacklogEntryShape, sort: BacklogSort): number {
+function compare(
+  left: BacklogEntryShape,
+  right: BacklogEntryShape,
+  sort: BacklogSort,
+  sign: number,
+): number {
   switch (sort) {
     case 'deadline': {
       // No deadline sorts last whichever direction is asked for: "soonest
@@ -845,16 +873,16 @@ function compare(left: BacklogEntryShape, right: BacklogEntryShape, sort: Backlo
       if (leftDeadline === null && rightDeadline === null) return 0;
       if (leftDeadline === null) return 1;
       if (rightDeadline === null) return -1;
-      return leftDeadline < rightDeadline ? -1 : leftDeadline > rightDeadline ? 1 : 0;
+      return (leftDeadline < rightDeadline ? -1 : leftDeadline > rightDeadline ? 1 : 0) * sign;
     }
     case 'age': {
       if (left.initiative.createdAt === right.initiative.createdAt) return 0;
-      return left.initiative.createdAt < right.initiative.createdAt ? -1 : 1;
+      return (left.initiative.createdAt < right.initiative.createdAt ? -1 : 1) * sign;
     }
     case 'size':
-      return left.initiative.size - right.initiative.size;
+      return (left.initiative.size - right.initiative.size) * sign;
     case 'title':
-      return left.initiative.title.localeCompare(right.initiative.title);
+      return left.initiative.title.localeCompare(right.initiative.title) * sign;
     default:
       return 0;
   }

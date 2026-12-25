@@ -602,10 +602,225 @@ describeOrSkip('the API against PostgreSQL', () => {
       expect(ascending.items.slice(-1)[0]?.initiative.deadline).toBeNull();
     });
 
+    it('keeps undated and unranked work last whichever direction is asked', async () => {
+      const app = api();
+
+      const byDeadline = (await app.request('GET', url('/backlog?sort=deadline&direction=desc')))
+        .body as { items: { initiative: { deadline: string | null } }[] };
+      const deadlines = byDeadline.items.map((entry) => entry.initiative.deadline);
+      const dated = deadlines.filter((deadline): deadline is string => deadline !== null);
+      expect(dated).toEqual([...dated].sort().reverse());
+      expect(deadlines.slice(dated.length).every((deadline) => deadline === null)).toBe(true);
+
+      const byScore = (await app.request('GET', url('/backlog?sort=score&direction=desc')))
+        .body as {
+        items: { rank: number | null }[];
+      };
+      const ranks = byScore.items.map((entry) => entry.rank);
+      const ranked = ranks.filter((rank): rank is number => rank !== null);
+      expect(ranked).toEqual([...ranked].sort((left, right) => right - left));
+      expect(ranks.slice(ranked.length).every((rank) => rank === null)).toBe(true);
+    });
+
     it('refuses a filter it does not understand rather than ignoring it', async () => {
       const response = await api().request('GET', url('/backlog?statuses=now'));
       expect(response.status).toBe(400);
       expect(response.body).toMatchObject({ error: 'invalid_request' });
+    });
+  });
+
+  /**
+   * Each of these was a server error: a duplicate row the database refused, an
+   * overflowing id, a foreign key nobody checked. Each now gets a sentence.
+   */
+  describe('refusals that used to be server errors', () => {
+    const base = {
+      title: 'An invented task',
+      areaKey: 'craft',
+      value: 3,
+      timeCriticality: 3,
+      risk: 3,
+      size: 3,
+    };
+
+    it('takes a dependency named twice as one, and refuses an unknown one with 404', async () => {
+      const app = api();
+      const twice = await app.request('POST', url('/initiatives'), {
+        ...base,
+        dependsOn: [fixtureId('init-013'), fixtureId('init-013')],
+      });
+      expect(twice.status).toBe(201);
+
+      const unknown = await app.request('POST', url('/initiatives'), {
+        ...base,
+        dependsOn: [fixtureId('no-such-initiative')],
+      });
+      expect(unknown.status).toBe(404);
+    });
+
+    it('takes a replaced dependency list named twice as one', async () => {
+      const response = await api().request(
+        'PUT',
+        url(`/initiatives/${fixtureId('init-010')}/dependencies`),
+        { dependsOn: [fixtureId('init-013'), fixtureId('init-013')] },
+      );
+      expect(response.status).toBe(200);
+    });
+
+    it('refuses a project that does not exist with 404', async () => {
+      const response = await api().request('PATCH', url(`/initiatives/${fixtureId('init-010')}`), {
+        projectId: fixtureId('no-such-project'),
+      });
+      expect(response.status).toBe(404);
+    });
+
+    it('takes a key result’s served-by list named twice as one, on create and on update', async () => {
+      const app = api();
+      const objective = (
+        await app.request('POST', url('/objectives'), {
+          title: 'Served twice over',
+          type: 'annual',
+          period: '2026',
+          areaKey: 'craft',
+        })
+      ).body as { id: string };
+      const served = fixtureId('init-004');
+
+      const created = await app.request('POST', url(`/objectives/${objective.id}/key-results`), {
+        statement: 'Something measured',
+        target: 1,
+        unit: 'thing',
+        servedBy: [served, served],
+      });
+      expect(created.status).toBe(201);
+
+      const updated = await app.request(
+        'PATCH',
+        url(`/key-results/${(created.body as { id: string }).id}`),
+        { servedBy: [served, served] },
+      );
+      expect(updated.status).toBe(200);
+    });
+
+    it('refuses a fraction of a percentage progress, and a month that is not one', async () => {
+      const app = api();
+      const objective = (
+        await app.request('POST', url('/objectives'), {
+          title: 'Whole numbers only',
+          type: 'annual',
+          period: '2026',
+          areaKey: 'craft',
+        })
+      ).body as { id: string };
+
+      const fraction = await app.request('POST', url(`/objectives/${objective.id}/key-results`), {
+        statement: 'A statement',
+        target: 1,
+        unit: 'thing',
+        progressSelf: 2.5,
+      });
+      expect(fraction.status).toBe(400);
+
+      const month = await app.request('POST', url('/objectives'), {
+        title: 'No such month',
+        type: 'monthly',
+        period: '2026-13',
+        areaKey: 'craft',
+      });
+      expect(month.status).toBe(400);
+    });
+
+    it('refuses an observation whose instant has no offset, with 400', async () => {
+      const app = api();
+      const objective = (
+        await app.request('POST', url('/objectives'), {
+          title: 'Observed',
+          type: 'annual',
+          period: '2026',
+          areaKey: 'craft',
+        })
+      ).body as { id: string };
+      const created = await app.request('POST', url(`/objectives/${objective.id}/key-results`), {
+        statement: 'Observed statement',
+        target: 1,
+        unit: 'thing',
+      });
+      const keyResultId = (created.body as { id: string }).id;
+
+      const noOffset = await app.request('POST', url(`/key-results/${keyResultId}/measurements`), {
+        value: 1,
+        observedAt: '2026-09-19T09:00:00.000000000',
+      });
+      expect(noOffset.status).toBe(400);
+    });
+
+    it('refuses a conflict id too large for the ledger, with 400', async () => {
+      const response = await api().request('POST', url('/conflicts/99999999999999999999/resolve'), {
+        resolution: 'prisme_wins',
+      });
+      expect(response.status).toBe(400);
+    });
+
+    it('filters the event log by a kind that exists, and refuses an instant without an offset', async () => {
+      const app = api();
+      const byKind = await app.request('GET', url('/events?kind=period_changed'));
+      expect(byKind.status).toBe(200);
+
+      const noOffset = await app.request('GET', url('/events?from=2026-09-01T00:00:00.000000000'));
+      expect(noOffset.status).toBe(400);
+    });
+
+    it('refuses an updated project’s area when it does not exist, with 404', async () => {
+      const app = api();
+      const project = (
+        await app.request('POST', url('/projects'), {
+          name: 'An invented project',
+          areaKey: 'craft',
+          status: 'active',
+          sections: [],
+        })
+      ).body as { id: string };
+      const response = await app.request('PATCH', url(`/projects/${project.id}`), {
+        areaKey: 'no-such-area',
+      });
+      expect(response.status).toBe(404);
+    });
+
+    it('refuses an area whose location is named twice, or held by another area', async () => {
+      const app = api();
+      const twice = await app.request('PUT', url('/areas/home/mappings'), {
+        mappings: [{ externalProjectId: 'project-0009' }, { externalProjectId: 'project-0009' }],
+      });
+      expect(twice.status).toBe(422);
+
+      // `health` holds project-0001 in the fixtures.
+      const held = await app.request('PUT', url('/areas/home/mappings'), {
+        mappings: [{ externalProjectId: 'project-0001' }],
+      });
+      expect(held.status).toBe(409);
+    });
+
+    it('refuses a Run budget on an area that is not the Run lane, with 422', async () => {
+      const response = await api().request('PATCH', url('/areas/home'), {
+        runBudgetHoursPerWeek: 5,
+      });
+      expect(response.status).toBe(422);
+    });
+  });
+
+  describe('finishing again', () => {
+    it('dates a second finish to the day it happened, not the first', async () => {
+      const initiative = fixtureId('init-008');
+      const at = (now: string) =>
+        createTestApp({ client: database.client, runner: stubRunner(), now: new Date(now) });
+      const setStatus = (now: string, to: string) =>
+        at(now).request('POST', url(`/initiatives/${initiative}/status`), { to });
+
+      expect((await setStatus('2026-10-01T09:00:00Z', 'done')).status).toBe(200);
+      await setStatus('2026-10-02T09:00:00Z', 'now');
+      const again = await setStatus('2026-11-20T09:00:00Z', 'done');
+
+      expect(again.body).toMatchObject({ status: 'done', doneAt: '2026-11-20' });
     });
   });
 
@@ -1414,6 +1629,33 @@ describeOrSkip('the API against PostgreSQL', () => {
 
       const nextYear = await attained('2027-01-01', '2027-12-31');
       expect(nextYear.map((row) => row.title)).toEqual(['An invented goal for next year']);
+    });
+
+    it('reads a month of weekly periods as the share of its weeks, not its last week', async () => {
+      const app = api();
+      // March 2026 has five Mondays. Four weeks were done, the last was not.
+      const [ritual] = await database.client<{ id: string }[]>`
+        insert into ritual (name, area_key, cadence, target_adherence_pct)
+        values ('An invented weekly habit', 'health', 'weekly', 80)
+        returning id::text`;
+      await database.client`
+        insert into ritual_adherence (ritual_id, period_start, opportunities, completions)
+        values (${(ritual as { id: string }).id}::uuid, '2026-03-02', 1, 1),
+               (${(ritual as { id: string }).id}::uuid, '2026-03-09', 1, 1),
+               (${(ritual as { id: string }).id}::uuid, '2026-03-16', 1, 1),
+               (${(ritual as { id: string }).id}::uuid, '2026-03-23', 1, 1),
+               (${(ritual as { id: string }).id}::uuid, '2026-03-30', 1, 0)`;
+
+      const body = (
+        await app.request('GET', url('/kpi?from=2026-03-01&to=2026-03-31&bucket=month'))
+      ).body as {
+        ritualAdherence: { ritualId: string; points: { periodStart: string; value: number }[] }[];
+      };
+
+      const series = body.ritualAdherence.find(
+        (row) => row.ritualId === (ritual as { id: string }).id,
+      );
+      expect(series?.points).toEqual([{ periodStart: '2026-03-01', value: 80 }]);
     });
 
     it('reports the anchor subtree when the range has no materialised weeks', async () => {

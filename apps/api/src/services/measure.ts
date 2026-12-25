@@ -438,14 +438,22 @@ export function createMeasureService(store: ApiStore, config: MeasureConfig): Me
         signalsVolume: points(signals),
         ritualAdherence: rituals.map((ritual) => {
           const own = adherence.filter((entry) => entry.ritualId === ritual.id);
-          const values = zeroes();
+          // A bucket is the sum of the periods in it, so a month of weekly
+          // periods reads as its share of the weeks, not as its last week.
+          const completed = zeroes();
+          const possible = zeroes();
           for (const entry of own) {
             const index = indexByLabel.get(
               dayText(bucketStart(new Date(`${entry.periodStart}T00:00:00.000Z`), bucket)),
             );
-            if (index === undefined || entry.opportunities === 0) continue;
-            values[index] = (entry.completions / entry.opportunities) * 100;
+            if (index === undefined) continue;
+            completed[index] = (completed[index] ?? 0) + entry.completions;
+            possible[index] = (possible[index] ?? 0) + entry.opportunities;
           }
+          const values = completed.map((count, index) => {
+            const total = possible[index] ?? 0;
+            return total === 0 ? 0 : (count / total) * 100;
+          });
           return {
             ritualId: ritual.id,
             name: ritual.name,
