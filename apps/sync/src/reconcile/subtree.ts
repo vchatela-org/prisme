@@ -102,8 +102,9 @@ const NONE_GONE: GoneSubtasks = { finished: [], undecided: [] };
  * The tool's full sync is the **active** view, so a completed subtask leaves it
  * exactly as a deleted one does. Counting only what is returned made progress
  * 0% forever: the total shrank with every subtask finished, and nothing was
- * ever counted as done. Four cases:
+ * ever counted as done. Five cases:
  *
+ *   - reported deleted by the incremental read: forgotten;
  *   - already mirrored as completed: still done;
  *   - completed after prisme last saw it open: done, at that instant. An
  *     earlier completion is a past occurrence of a recurring subtask, or one
@@ -120,11 +121,12 @@ export function goneSubtasks(
   activeIds: { has(externalId: string): boolean },
   completedTasks: ReadonlyMap<string, Date>,
   completionsCurrent: boolean,
+  deletedIds: ReadonlySet<string> = new Set(),
 ): GoneSubtasks {
   const finished: { externalId: string; completedAt: Date }[] = [];
   const undecided: string[] = [];
   for (const task of mirrored) {
-    if (activeIds.has(task.externalId)) continue;
+    if (activeIds.has(task.externalId) || deletedIds.has(task.externalId)) continue;
     const completedAt = completedTasks.get(task.externalId);
     if (task.completed && task.completedAt !== undefined) {
       finished.push({ externalId: task.externalId, completedAt: task.completedAt });

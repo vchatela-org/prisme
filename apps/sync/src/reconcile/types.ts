@@ -197,6 +197,8 @@ export interface ObservedState {
    * deleted. Absent is `false`.
    */
   readonly completionsCurrent?: boolean | undefined;
+  /** Tasks the incremental read reported as deleted. Absent means none are known. */
+  readonly deletedTaskIds?: ReadonlySet<string> | undefined;
 }
 
 export type ActionTag = 'create' | 'adopt' | 'update' | 'skip' | 'review' | 'conflict';

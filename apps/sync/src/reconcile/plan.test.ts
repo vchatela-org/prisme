@@ -382,12 +382,17 @@ describe('a subtask that left the active view', () => {
     expect(rollupWhen({})).toBeUndefined();
   });
 
-  it('is forgotten once an up-to-date history holds no completion of it', () => {
-    expect(rollupWhen({ completionsCurrent: true })).toMatchObject({
-      rollup: { progress: 0, openTaskCount: 1 },
-      finished: [],
-      undecided: [],
-    });
+  it('is forgotten once it is reported deleted, or an up-to-date history lacks it', () => {
+    for (const known of [
+      { deletedTaskIds: new Set(['task-0002']) },
+      { completionsCurrent: true },
+    ]) {
+      expect(rollupWhen(known)).toMatchObject({
+        rollup: { progress: 0, openTaskCount: 1 },
+        finished: [],
+        undecided: [],
+      });
+    }
   });
 
   it('is not done because an earlier occurrence of it was', () => {

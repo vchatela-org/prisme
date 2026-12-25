@@ -178,11 +178,14 @@ export async function reconcile(options: ReconcileOptions): Promise<ReconcileRes
   // read as a vanished one on every pass, and what lets the drift gauge fall
   // back to zero once the completion is known.
   const completedTasks = new Map(await completedOfAbsent(desired, snapshot.tasks, options.store));
-  // A completion the incremental read just reported is known now, hours before
-  // the daily refresh writes it to the history.
+  // What the incremental read just reported is known now, hours before the
+  // daily refresh brings the history up to date.
+  const deletedTaskIds = new Set<string>();
   for (const change of taskChanges ?? []) {
-    if (change.deleted || !change.task.completed) continue;
-    completedTasks.set(change.task.externalId, change.task.completedAt ?? startedAt);
+    if (change.deleted) deletedTaskIds.add(change.task.externalId);
+    else if (change.task.completed) {
+      completedTasks.set(change.task.externalId, change.task.completedAt ?? startedAt);
+    }
   }
 
   const result = plan(
@@ -191,6 +194,7 @@ export async function reconcile(options: ReconcileOptions): Promise<ReconcileRes
       tasks: snapshot.tasks,
       completedTasks,
       completionsCurrent: options.completionsCurrent === true,
+      deletedTaskIds,
     },
     lastApplied,
     plannerConfig,

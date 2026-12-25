@@ -1389,6 +1389,7 @@ export function plan(
       tasksById,
       completedTasks,
       observed.completionsCurrent === true,
+      observed.deletedTaskIds,
     );
     const rollup = rollupOf(subtree, gone);
     if (!sameRollup(anchor.rollup, rollup)) {
