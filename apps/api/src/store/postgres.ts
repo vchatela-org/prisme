@@ -1821,11 +1821,31 @@ export function createPostgresStore(client: Sql): ApiStore {
         return row === undefined ? undefined : toTakeaway(row);
       },
 
-      async promoteTakeaway(id: string, initiativeId: string): Promise<void> {
-        // The link is prisme's; the takeaway itself is the document tool's and
-        // is not touched (docs/11-ownership.md §7).
-        await client`
-          update takeaway set promoted_to = ${initiativeId}::uuid where id = ${id}::uuid`;
+      async promoteTakeaway(id, input) {
+        // One transaction, and the takeaway's row lock is what a second promotion
+        // waits on: it then finds `promoted_to` set and is refused.
+        return client.begin(async (tx: Tx) => {
+          const rows = await tx<{ promoted_to: string | null }[]>`
+            select promoted_to::text from takeaway where id = ${id}::uuid for update`;
+          const takeaway = rows[0];
+          if (takeaway === undefined) return undefined;
+          if (takeaway.promoted_to !== null)
+            return { ok: false as const, refusal: 'already_promoted' as const };
+
+          const inserted = await tx<{ id: string }[]>`
+            insert into initiative
+              (title, area_key, status, value, time_criticality, risk, size, origin)
+            values (${input.title}, ${input.areaKey}, 'inbox', ${input.value},
+                    ${input.timeCriticality}, ${input.risk}, ${input.size}, 'created_in_prisme')
+            returning id::text`;
+          const initiativeId = (inserted[0] as { id: string }).id;
+
+          // The link is prisme's; the takeaway itself is the document tool's and
+          // is not touched (docs/11-ownership.md §7).
+          await tx`
+            update takeaway set promoted_to = ${initiativeId}::uuid where id = ${id}::uuid`;
+          return { ok: true as const, initiativeId };
+        });
       },
 
       async rituals(): Promise<readonly RitualRecord[]> {
@@ -2288,6 +2308,15 @@ export function createPostgresStore(client: Sql): ApiStore {
             for update`;
           const candidate = candidates[0];
           if (candidate === undefined) return undefined;
+          // The lock serialises two clicks; this is what the second one finds. The
+          // queue hides a linked object, so only a repeat gets here (guard 1).
+          const taken = await tx<{ one: number }[]>`
+            select 1 as one from entity_external_ref
+            where kind = ${candidate.external_kind} and external_id = ${candidate.external_id}
+            union all
+            select 1 from entity_link
+            where external_kind = ${candidate.external_kind} and external_id = ${candidate.external_id}`;
+          if (taken.length > 0) return { ok: false, refusal: 'already_linked' };
           const refusal = adoptRefusal(toCandidate(candidate));
           if (refusal !== undefined) return { ok: false, refusal };
           const period = objectivePeriodOf(candidate.starts_on, candidate.ends_on);

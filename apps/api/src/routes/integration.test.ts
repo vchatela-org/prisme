@@ -609,6 +609,54 @@ describeOrSkip('the API against PostgreSQL', () => {
     });
   });
 
+  describe('promoting an action takeaway', () => {
+    async function seedTakeaway(): Promise<string> {
+      const rows = await database.client<{ id: string }[]>`
+        insert into takeaway (kind, external_page_id, area_key)
+        values ('action', 'takeaway-page-1', 'home')
+        returning id::text`;
+      return (rows[0] as { id: string }).id;
+    }
+
+    const promotion = {
+      title: 'Plan the invented trip',
+      areaKey: 'home',
+      value: 3,
+      timeCriticality: 3,
+      risk: 3,
+      size: 3,
+    };
+
+    it('creates the initiative from the title sent, and links the takeaway to it', async () => {
+      const takeawayId = await seedTakeaway();
+
+      const { status, body } = await api().request(
+        'POST',
+        url(`/takeaways/${takeawayId}/promote`),
+        promotion,
+      );
+
+      expect(status).toBe(201);
+      expect(body).toMatchObject({ title: 'Plan the invented trip', status: 'inbox' });
+      const [row] = await database.client<{ promoted_to: string | null }[]>`
+        select promoted_to::text from takeaway where id = ${takeawayId}::uuid`;
+      expect(row?.promoted_to).toBe((body as { id: string }).id);
+    });
+
+    it('lets two concurrent promotions of one takeaway make one initiative, and refuses the other', async () => {
+      const takeawayId = await seedTakeaway();
+      const promote = () =>
+        api().request('POST', url(`/takeaways/${takeawayId}/promote`), promotion);
+
+      const results = await Promise.all([promote(), promote()]);
+
+      expect(results.map((result) => result.status).sort()).toEqual([201, 409]);
+      const [row] = await database.client<{ n: string }[]>`
+        select count(*) as n from initiative where title = 'Plan the invented trip'`;
+      expect(Number(row?.n)).toBe(1);
+    });
+  });
+
   describe('focus', () => {
     it('keeps in-flight work and explains every other placement', async () => {
       const { body } = await api().request('GET', url('/focus'));

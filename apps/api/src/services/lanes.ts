@@ -194,6 +194,13 @@ export async function refreshReviewRituals(
   for (const ritual of fulfilled) await store.lanes.writeAdherence(ritual.id, rows);
 }
 
+function alreadyPromoted(): ApiError {
+  return new ApiError(
+    'conflict',
+    'this takeaway has already been promoted, and promoting it twice would duplicate the work',
+  );
+}
+
 export function createLaneService(
   store: ApiStore,
   work: WorkService,
@@ -236,29 +243,15 @@ export function createLaneService(
           'a principle never enters the backlog; it surfaces as context when its area is reviewed',
         );
       }
-      if (takeaway.promotedTo !== null) {
-        throw new ApiError(
-          'conflict',
-          'this takeaway has already been promoted, and promoting it twice would duplicate the work',
-        );
-      }
+      if (takeaway.promotedTo !== null) throw alreadyPromoted();
 
-      const initiative = await work.create(
-        {
-          title: input.title,
-          areaKey: input.areaKey,
-          status: 'inbox',
-          value: input.value,
-          timeCriticality: input.timeCriticality,
-          risk: input.risk,
-          size: input.size,
-          dependsOn: [],
-        },
-        now,
-      );
+      const area = await store.areas.get(input.areaKey);
+      if (area === undefined) throw notFound('area', input.areaKey);
 
-      await store.lanes.promoteTakeaway(id, initiative.id);
-      return initiative;
+      const outcome = await store.lanes.promoteTakeaway(id, input);
+      if (outcome === undefined) throw notFound('takeaway', id);
+      if (!outcome.ok) throw alreadyPromoted();
+      return work.get(outcome.initiativeId, now);
     },
 
     async rituals(now): Promise<{ items: RitualDtoShape[] }> {
