@@ -1071,6 +1071,39 @@ describeOrSkip('the API against PostgreSQL', () => {
       // snapped to the rows rather than the rows to the window.
       expect(body.from).toBe('2026-08-24');
     });
+    it('scores initiatives with the balance factor the balance screen shows', async () => {
+      const app = api();
+      // One area takes every minute of the window; `money` has a weight and
+      // nothing at all. Both facts come from the materialised history.
+      await database.client`
+        insert into capacity_week
+          (week_start, area_key, completions, minutes,
+           minutes_recorded, minutes_declared, minutes_default)
+        values ('2026-09-07', 'health', 3, 600, 600, 0, 0)`;
+      await database.client`
+        insert into backfill_cursor (id, covered_from, covered_through)
+        values ('singleton', '2026-01-05T00:00:00Z', '2026-09-20T00:00:00Z')`;
+
+      const balance = (await app.request('GET', url('/balance?year=2026'))).body as {
+        areas: { areaKey: string; balanceFactor: number }[];
+      };
+      const factorOf = (areaKey: string) =>
+        balance.areas.find((area) => area.areaKey === areaKey)?.balanceFactor;
+      expect(factorOf('health')).toBe(0.5);
+      expect(factorOf('money')).toBe(2);
+
+      const backlog = (await app.request('GET', url('/backlog'))).body as {
+        items: {
+          initiative: { id: string; score: { factors: Record<string, number> } | null };
+        }[];
+      };
+      const scoredFactor = (id: string) =>
+        backlog.items.find((entry) => entry.initiative.id === id)?.initiative.score?.factors[
+          'balanceFactor'
+        ];
+      expect(scoredFactor(fixtureId('init-001'))).toBe(factorOf('health'));
+      expect(scoredFactor(fixtureId('init-003'))).toBe(factorOf('money'));
+    });
   });
 
   /**
