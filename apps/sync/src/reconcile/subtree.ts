@@ -140,6 +140,28 @@ export function goneSubtasks(
 }
 
 /**
+ * Whether the mirror holds exactly the subtasks that are counted now.
+ *
+ * Equal numbers do not say so: one subtask deleted and another added between
+ * two passes leave them as they were. The deletion is reported once, so the
+ * mirror has to follow on that pass, or it keeps a task that no longer exists.
+ * An absent mirror has nothing to compare.
+ */
+export function sameSubtasks(
+  mirrored: readonly MirroredSubtask[] | undefined,
+  subtree: readonly ExternalTask[],
+  gone: GoneSubtasks,
+): boolean {
+  if (mirrored === undefined) return true;
+  const counted = new Set([
+    ...subtree.map((task) => task.externalId),
+    ...gone.finished.map((task) => task.externalId),
+    ...gone.undecided,
+  ]);
+  return mirrored.length === counted.size && mirrored.every((task) => counted.has(task.externalId));
+}
+
+/**
  * The same arithmetic, from counts.
  *
  * The state layer reads totals out of `task_mirror` rather than rebuilding the

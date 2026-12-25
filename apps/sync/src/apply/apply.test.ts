@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ConnectorError } from '@prisme/connectors';
+import { ConnectorError, type ConnectorFailure } from '@prisme/connectors';
 import { createFrozenWriter, createRecordingWriter } from '@prisme/connectors/write';
 import type { TaskToolWriter } from '@prisme/connectors/write';
 import {
@@ -289,7 +289,8 @@ describe('a key result’s anchor (S15)', () => {
 });
 
 describe('when one subtask is refused', () => {
-  it('writes the others, and remembers exactly the ones it wrote', async () => {
+  /** Three subtasks to write; each id answers with the failure given for it. */
+  async function propagate(failures: Readonly<Record<string, ConnectorFailure>>) {
     const store = createRecordingStore();
     const inherited = plan(
       desiredOf([
@@ -304,25 +305,51 @@ describe('when one subtask is refused', () => {
       convergedAnchorState(),
       CONFIG,
     );
-    const updated: string[] = [];
+    const tried: string[] = [];
     const writer: TaskToolWriter = {
       createTask: () => Promise.reject(new Error('not in this plan')),
       moveTask: () => Promise.reject(new Error('not in this plan')),
       updateTask: (externalId) => {
-        if (externalId === 'task-0003') {
-          return Promise.reject(
-            new ConnectorError('refused', 'no', { tool: 'task', operation: 'update task' }),
-          );
-        }
-        updated.push(externalId);
-        return Promise.resolve();
+        tried.push(externalId);
+        const failure = failures[externalId];
+        return failure === undefined
+          ? Promise.resolve()
+          : Promise.reject(
+              new ConnectorError(failure, 'no', { tool: 'task', operation: 'update task' }),
+            );
       },
     };
-
     const result = await apply(inherited, optionsFor(writer, store));
+    return { result, tried, recorded: store.lastAppliedWrites.map((write) => write.entityId) };
+  }
 
-    expect(updated).toEqual(['task-0002', 'task-0004']);
-    expect(store.lastAppliedWrites.map((write) => write.entityId)).toEqual(updated);
+  it('writes the others, and remembers exactly the ones it wrote', async () => {
+    const { result, tried, recorded } = await propagate({ 'task-0003': 'refused' });
+
+    expect(tried).toEqual(['task-0002', 'task-0003', 'task-0004']);
+    expect(recorded).toEqual(['task-0002', 'task-0004']);
     expect(result.failures).toHaveLength(1);
+  });
+
+  it('does not try the others when the tool itself is not answering', async () => {
+    // Each call has already spent its own retries: one more per subtask would
+    // outlast the pass, and what was written would never be recorded.
+    for (const failure of ['unavailable', 'rate_limited'] as const) {
+      const { result, tried, recorded } = await propagate({ 'task-0003': failure });
+
+      expect(tried).toEqual(['task-0002', 'task-0003']);
+      expect(recorded).toEqual(['task-0002']);
+      expect(result.failures).toHaveLength(1);
+    }
+  });
+
+  it('still stops the pass on an invalid token met after a refusal', async () => {
+    const { result, tried } = await propagate({
+      'task-0002': 'refused',
+      'task-0003': 'invalid_token',
+    });
+
+    expect(tried).toEqual(['task-0002', 'task-0003']);
+    expect(result.stopped).toBeDefined();
   });
 });

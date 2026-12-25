@@ -352,6 +352,20 @@ describe('a task prisme made and could not record', () => {
     ]);
   });
 
+  it('is not looked for once the initiative is over', () => {
+    // Converting an initiative drops it and gives its task away. A copy of that
+    // task still opens with the initiative's backlink, and it is the owner's.
+    for (const status of ['review', 'done', 'dropped'] as const) {
+      const result = plan(
+        desiredOf([{ ...unrecorded, status }]),
+        observedOf([{ ...orphan, labels: [] }]),
+        new Map(),
+        CONFIG,
+      );
+      expect(changesOf(result)).toHaveLength(0);
+    }
+  });
+
   it('is never claimed for an adopted initiative, nor from another entity', () => {
     const adopted = plan(
       desiredOf([{ ...unrecorded, origin: 'adopted' }]),

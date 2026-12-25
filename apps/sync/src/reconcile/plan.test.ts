@@ -405,6 +405,29 @@ describe('a subtask that left the active view', () => {
       }),
     ).toMatchObject({ rollup: { progress: 0, openTaskCount: 1 } });
   });
+
+  it('is forgotten even when another subtask took its place and the numbers did not move', () => {
+    // Deleted and replaced between two passes. The deletion is reported once, so
+    // a mirror left as it is would hold a task that no longer exists, for ever.
+    const replaced = {
+      tasks: ['task-0001', 'task-0003', 'task-0004'].map((externalId) =>
+        externalId === 'task-0001'
+          ? taskOf()
+          : taskOf({ externalId, parentId: 'task-0001', labels: [] }),
+      ),
+      deletedTaskIds: new Set(['task-0002']),
+    };
+    const operation = rollupWhen(replaced);
+    expect(operation).toMatchObject({
+      type: 'record_rollup',
+      rollup: { progress: 0, openTaskCount: 2 },
+      finished: [],
+      undecided: [],
+    });
+    expect(
+      operation?.type === 'record_rollup' && operation.subtree.map((task) => task.externalId),
+    ).toEqual(['task-0003', 'task-0004']);
+  });
 });
 
 describe('determinism', () => {

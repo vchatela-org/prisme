@@ -69,6 +69,11 @@ function stopsThePass(error: unknown): boolean {
   return isConnectorError(error) && error.failure === 'invalid_token';
 }
 
+/** The tool answered, and said no to this one request. */
+function isRefusal(error: unknown): boolean {
+  return isConnectorError(error) && error.failure === 'refused';
+}
+
 export async function apply(plan: Plan, options: ApplyOptions): Promise<ApplyResult> {
   const empty: ApplyResult = { applied: 0, operations: 0, conflicts: 0, failures: [] };
 
@@ -105,7 +110,7 @@ export async function apply(plan: Plan, options: ApplyOptions): Promise<ApplyRes
       // A create does not know its own external id until the tool answers, so
       // the bookkeeping it asks for is resolved against what came back.
       let createdId: string | undefined;
-      // Which tasks were written, and the first refusal, for an action whose
+      // Which tasks were written, and the failure to report, for an action whose
       // operations are one independent write per subtask.
       const written = new Set<string>();
       let refused: { readonly error: unknown } | undefined;
@@ -119,9 +124,15 @@ export async function apply(plan: Plan, options: ApplyOptions): Promise<ApplyRes
           } catch (error) {
             // One subtask the tool refuses must not keep the others from
             // following their initiative, on this pass and on every next one.
+            // Any other failure is not about that subtask: a rejected token
+            // stops the pass, and a tool that is not answering has already used
+            // up its retries, so it is not asked again for each one left.
             if (action.subject !== 'subtree') throw error;
+            if (!isRefusal(error)) {
+              refused = { error };
+              break;
+            }
             refused ??= { error };
-            if (stopsThePass(error)) break;
             continue;
           }
           operations += 1;

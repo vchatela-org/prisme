@@ -26,7 +26,14 @@ import {
   withLabel,
   withoutLabel,
 } from './labels.js';
-import { descendantsOf, goneSubtasks, indexChildren, rollupOf, sameRollup } from './subtree.js';
+import {
+  descendantsOf,
+  goneSubtasks,
+  indexChildren,
+  rollupOf,
+  sameRollup,
+  sameSubtasks,
+} from './subtree.js';
 import {
   ACTION_TAGS,
   lastAppliedKey,
@@ -294,9 +301,14 @@ export function plan(
    * wearing the anchor label and bound to nothing, would be captured as a new
    * initiative. But it says whose it is: its first line is this initiative's
    * backlink. Only an initiative prisme may create for can have one.
+   *
+   * Not one that is over: converting an initiative drops it and gives its task
+   * to another entity, so a task that still opens with its backlink is a copy
+   * the owner made, and binding it would rewrite that copy.
    */
   function unrecordedTaskOf(anchor: DesiredAnchor): ExternalTask | undefined {
     if (
+      FINISHED_STATUSES.has(anchor.status) ||
       !mayCreateExternally(
         { id: anchor.initiativeId, origin: anchor.origin },
         anchor.externalAnchorId,
@@ -1392,7 +1404,10 @@ export function plan(
       observed.deletedTaskIds,
     );
     const rollup = rollupOf(subtree, gone);
-    if (!sameRollup(anchor.rollup, rollup)) {
+    if (
+      !sameRollup(anchor.rollup, rollup) ||
+      !sameSubtasks(anchor.mirroredSubtasks, subtree, gone)
+    ) {
       actions.push({
         tag: 'update',
         subject: 'prisme',
