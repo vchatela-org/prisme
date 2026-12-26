@@ -4,6 +4,7 @@ import { Button, FieldHint, Input, Label, useToast } from '@prisme/ui';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { addMeasurement } from '../objective-actions';
+import { settled } from '@/lib/settled';
 
 /**
  * Append a measurement.
@@ -39,7 +40,7 @@ export function MeasurementForm({
   const submit = (): void => {
     if (!ready) return;
     startTransition(async () => {
-      const result = await addMeasurement({
+      const result = await settled(addMeasurement)({
         keyResultId,
         objectiveId,
         value: parsed,

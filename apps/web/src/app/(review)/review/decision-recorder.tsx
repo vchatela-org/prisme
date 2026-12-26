@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import type { ReviewCadence } from '@/lib/contracts';
 import { closeReview, recordDecision } from './review-actions';
+import { settled } from '@/lib/settled';
 
 /**
  * Record a decision, from wherever in the review it was made.
@@ -40,7 +41,7 @@ export function DecisionRecorder({
   const record = (): void => {
     if (!ready) return;
     startTransition(async () => {
-      const result = await recordDecision({ reviewId, cadence, decision: text.trim() });
+      const result = await settled(recordDecision)({ reviewId, cadence, decision: text.trim() });
 
       toast({
         title: result.title,
@@ -57,7 +58,7 @@ export function DecisionRecorder({
 
   const close = (): void => {
     startTransition(async () => {
-      const result = await closeReview({ reviewId, cadence });
+      const result = await settled(closeReview)({ reviewId, cadence });
 
       toast({
         title: result.title,

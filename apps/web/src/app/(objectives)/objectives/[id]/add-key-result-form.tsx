@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { unitLooksLikeARate } from '@/lib/objectives-view';
 import { addKeyResult } from '../objective-actions';
+import { settled } from '@/lib/settled';
 
 /**
  * Add a key result.
@@ -47,7 +48,7 @@ export function AddKeyResultForm({
   const submit = (): void => {
     if (!ready) return;
     startTransition(async () => {
-      const result = await addKeyResult({
+      const result = await settled(addKeyResult)({
         objectiveId,
         statement: statement.trim(),
         ...(subObjective.trim() === '' ? {} : { subObjective: subObjective.trim() }),

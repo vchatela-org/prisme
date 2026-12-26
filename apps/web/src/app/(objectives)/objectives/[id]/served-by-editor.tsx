@@ -4,6 +4,7 @@ import { Button, useToast } from '@prisme/ui';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { setServedBy } from '../objective-actions';
+import { settled } from '@/lib/settled';
 
 export interface InitiativeChoice {
   readonly id: string;
@@ -52,7 +53,7 @@ export function ServedByEditor({
 
   const save = (): void => {
     startTransition(async () => {
-      const result = await setServedBy({
+      const result = await settled(setServedBy)({
         keyResultId,
         objectiveId,
         servedBy: [...selected],

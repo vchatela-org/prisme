@@ -183,9 +183,12 @@ function refuse(status: number, message: string, nonce: string): NextResponse {
   // No detail, and no echo of anything the request supplied
   // (docs/14-threat-model.md §5). The headers go on the refusal too: a 401 is
   // still a document a browser renders.
+  // Next hands the body of a refused server action to the browser only for
+  // exactly this content type (no charset); without it `settled.ts` cannot tell
+  // "signed out" from "no answer".
   return new NextResponse(message, {
     status,
-    headers: { 'content-type': 'text/plain; charset=utf-8', ...securityHeaders(nonce) },
+    headers: { 'content-type': 'text/plain', ...securityHeaders(nonce) },
   });
 }
 

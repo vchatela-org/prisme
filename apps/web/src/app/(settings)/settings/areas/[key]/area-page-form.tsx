@@ -14,6 +14,7 @@ import { useRouter } from 'next/navigation';
 import { useTransition } from 'react';
 import type { AreaPageChoice } from '@/lib/settings-view';
 import { saveAreaPage } from '../../settings-actions';
+import { settled } from '@/lib/settled';
 
 /** Radix refuses an empty item value, so "no page" needs a value of its own. */
 const NO_PAGE = '__none__';
@@ -49,7 +50,7 @@ export function AreaPageForm({
 
   const save = (pageId: string | null): void => {
     startTransition(async () => {
-      const result = await saveAreaPage({ key: areaKey, pageId });
+      const result = await settled(saveAreaPage)({ key: areaKey, pageId });
       toast({
         title: result.title,
         description: result.description,

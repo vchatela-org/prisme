@@ -14,6 +14,7 @@ import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import type { UnattributedRow } from '@/lib/unattributed-view';
 import { mapRestOfProject } from './unattributed-actions';
+import { settled } from '@/lib/settled';
 
 /**
  * Completions counted toward no area, and the mapping that would count them
@@ -62,7 +63,7 @@ function Row({
   const map = (): void => {
     if (projectId === null || areaKey === '') return;
     startTransition(async () => {
-      const result = await mapRestOfProject({ areaKey, projectId });
+      const result = await settled(mapRestOfProject)({ areaKey, projectId });
       toast({
         title: result.title,
         description: result.description,

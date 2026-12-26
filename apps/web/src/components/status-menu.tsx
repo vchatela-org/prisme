@@ -22,6 +22,7 @@ import { useState, useTransition } from 'react';
 import { transitionInitiative } from '@/lib/actions';
 import { INITIATIVE_STATUSES, type Initiative, type InitiativeStatus } from '@/lib/contracts';
 import { guardrailsFor, type WipCounts } from '@/lib/guardrails';
+import { settled } from '@/lib/settled';
 
 /**
  * Changing an initiative's status, with the guardrails between the choice and
@@ -84,7 +85,7 @@ export function StatusMenu({ initiative, counts, allowed, size = 'sm' }: StatusM
     setOptimistic(to);
 
     startTransition(async () => {
-      const result = await transitionInitiative(
+      const result = await settled(transitionInitiative)(
         needsReason ? { id: initiative.id, to, reason: reason.trim() } : { id: initiative.id, to },
       );
 

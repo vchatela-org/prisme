@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import type { AuditRetention } from '@/lib/contracts';
 import { setAuditRetention } from './settings-actions';
+import { settled } from '@/lib/settled';
 
 /**
  * The retention window of the write audit (ADR-0031): one number, in days,
@@ -26,7 +27,7 @@ export function AuditRetentionForm({ retention }: { retention: AuditRetention })
 
   const save = (): void => {
     startTransition(async () => {
-      const result = await setAuditRetention({ retentionDays: value });
+      const result = await settled(setAuditRetention)({ retentionDays: value });
       toast({
         title: result.title,
         description: result.description,

@@ -4,6 +4,7 @@ import { Button, Input, useToast } from '@prisme/ui';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition } from 'react';
 import { saveDependencies } from '@/lib/actions';
+import { settled } from '@/lib/settled';
 
 interface Candidate {
   readonly id: string;
@@ -62,7 +63,7 @@ export function DependencyEditor({
 
   const save = (): void => {
     startTransition(async () => {
-      const result = await saveDependencies({ id, dependsOn: [...chosen] });
+      const result = await settled(saveDependencies)({ id, dependsOn: [...chosen] });
       toast(
         result.ok
           ? { title: 'Dependencies saved', description: result.message, tone: 'success' }

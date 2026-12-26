@@ -11,6 +11,7 @@ import {
 import { useEffect, useState } from 'react';
 import { CaptureForm, type AreaChoice } from '@/app/(create)/create/capture/capture-form';
 import { loadAreasForCapture } from './capture-areas';
+import { isUnanswered, settled } from '@/lib/settled';
 
 /**
  * Capture, from anywhere, in under ten seconds.
@@ -47,16 +48,11 @@ export function CaptureDialog({
   useEffect(() => {
     if (!open || areas !== null) return;
     let live = true;
-    loadAreasForCapture().then(
-      (loaded) => {
-        if (!live) return;
-        if (loaded === null) setFailed(true);
-        else setAreas(loaded);
-      },
-      () => {
-        if (live) setFailed(true);
-      },
-    );
+    void settled(loadAreasForCapture)().then((loaded) => {
+      if (!live) return;
+      if (loaded === null || isUnanswered(loaded)) setFailed(true);
+      else setAreas(loaded);
+    });
     return () => {
       live = false;
     };

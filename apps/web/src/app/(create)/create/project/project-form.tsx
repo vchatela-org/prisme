@@ -8,6 +8,7 @@ import { pageChoiceComplete, parseSections } from '@/lib/create-view';
 import { createProject } from '../../create-actions';
 import { PageChoice, type PageDecision } from '../../page-choice';
 import { SearchBeforeCreate } from '../../search-before-create';
+import { settled } from '@/lib/settled';
 
 export interface AreaChoice {
   readonly key: string;
@@ -73,7 +74,7 @@ export function NewProjectForm({
   const submit = (): void => {
     if (!ready) return;
     startTransition(async () => {
-      const result = await createProject({
+      const result = await settled(createProject)({
         name: name.trim(),
         areaKey,
         sections: [...parsed.sections],

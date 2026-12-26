@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useTransition } from 'react';
 import { OBJECTIVE_STATUSES, type ObjectiveStatus } from '@/lib/contracts';
 import { setObjectiveStatus } from '../objective-actions';
+import { settled } from '@/lib/settled';
 
 /**
  * An objective's lifecycle, as buttons rather than a dropdown.
@@ -29,7 +30,7 @@ export function ObjectiveStatusMenu({
   const choose = (next: ObjectiveStatus): void => {
     if (next === status) return;
     startTransition(async () => {
-      const result = await setObjectiveStatus({ objectiveId, status: next });
+      const result = await settled(setObjectiveStatus)({ objectiveId, status: next });
 
       toast({
         title: result.title,

@@ -4,6 +4,7 @@ import {
   type AssertionPolicy,
   type KeySource,
 } from '@prisme/auth';
+import { AUTH_UNAVAILABLE, NOT_AUTHENTICATED } from './gate-refusals';
 
 /**
  * What the middleware decides, as a value rather than as three early returns.
@@ -113,7 +114,7 @@ export async function gate(input: GateInput, deps: GateDeps): Promise<GateOutcom
   const token = input.sessionToken;
   if (token === undefined || token.trim() === '') {
     if (isNavigation(input)) return { kind: 'redirect', location: loginLocation(input) };
-    return { kind: 'refused', status: 401, message: 'not authenticated' };
+    return { kind: 'refused', status: 401, message: NOT_AUTHENTICATED };
   }
 
   try {
@@ -151,12 +152,12 @@ export async function gate(input: GateInput, deps: GateDeps): Promise<GateOutcom
       if (error.reason === 'expired' && isNavigation(input)) {
         return { kind: 'redirect', location: loginLocation(input) };
       }
-      return { kind: 'refused', status: 401, message: 'not authenticated' };
+      return { kind: 'refused', status: 401, message: NOT_AUTHENTICATED };
     }
     // The key set could not be fetched. That is an availability problem rather
     // than a forged token, and answering 401 would send somebody looking at
     // permissions for an outage.
-    return { kind: 'refused', status: 503, message: 'authentication is temporarily unavailable' };
+    return { kind: 'refused', status: 503, message: AUTH_UNAVAILABLE };
   }
 
   return { kind: 'authenticated', token };

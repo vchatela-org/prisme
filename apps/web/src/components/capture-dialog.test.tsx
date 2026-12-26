@@ -2,10 +2,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { buttonStarting, click, renderInto, settle } from '@/test-support/dom';
 import { CaptureDialog } from './capture-dialog';
+import type * as Nav from 'next/navigation';
 
 const { loadAreasForCapture } = vi.hoisted(() => ({ loadAreasForCapture: vi.fn() }));
 vi.mock('./capture-areas', () => ({ loadAreasForCapture }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock('next/navigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof Nav>()),
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+}));
 
 const AREAS = [{ key: 'home', name: 'Home', mapped: true }];
 

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import type { ObjectiveType } from '@/lib/contracts';
 import { moveObjectivePeriod } from '../objective-actions';
+import { settled } from '@/lib/settled';
 
 /**
  * Moving an open objective to another period (ADR-0034).
@@ -49,7 +50,7 @@ export function PeriodEditor({
 
   const submit = (): void => {
     startTransition(async () => {
-      const result = await moveObjectivePeriod({
+      const result = await settled(moveObjectivePeriod)({
         objectiveId,
         type: nextType,
         period: nextPeriod.trim(),
