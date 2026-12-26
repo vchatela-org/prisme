@@ -568,6 +568,20 @@ describeOrSkip('the adoption queue against PostgreSQL', () => {
       expect(refs).toHaveLength(0);
     });
 
+    it('takes two concurrent adoptions of one task as one: one 201, one 409, one initiative', async () => {
+      const adopt = () =>
+        api().request('POST', url('/adoption/adopt'), {
+          externalKind: 'task',
+          externalId: 'ext-initiative',
+        });
+      const [first, second] = await Promise.all([adopt(), adopt()]);
+
+      expect([first.status, second.status].sort()).toEqual([201, 409]);
+      const [row] = await database.client<{ n: string }[]>`
+        select count(*) as n from initiative where title = 'Rebuild the garden shed'`;
+      expect(Number(row?.n)).toBe(1);
+    });
+
     it('says an adopted initiative is not estimated until an estimate is written (S5)', async () => {
       const { body } = await api().request('POST', url('/adoption/adopt'), {
         externalKind: 'task',
@@ -698,6 +712,23 @@ describeOrSkip('the adoption queue against PostgreSQL', () => {
         const refs = await database.client`
           select 1 from entity_external_ref where prisme_id = ${prismeId}`;
         expect(refs).toHaveLength(0);
+      });
+
+      it('refuses a second adoption of the same page with 409, and keeps one objective', async () => {
+        await seedObjective('ext-objective', '2026-01-01', '2026-12-31');
+
+        const adopt = () =>
+          api().request('POST', url('/adoption/adopt'), {
+            externalKind: 'page',
+            externalId: 'ext-objective',
+          });
+        expect((await adopt()).status).toBe(201);
+        const again = await adopt();
+
+        expect(again.status).toBe(409);
+        const [row] = await database.client<{ n: string }[]>`
+          select count(*) as n from objective where external_page_id = 'ext-objective'`;
+        expect(Number(row?.n)).toBe(1);
       });
 
       it('becomes a monthly objective for exactly one calendar month', async () => {

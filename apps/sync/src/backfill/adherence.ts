@@ -111,7 +111,10 @@ export function reconstructAdherence(
   const byRitual = new Map<string, Map<string, number>>();
   for (const completion of completions) {
     if (completion.ritualId === undefined) continue;
-    if (completion.completedAt < range.from || completion.completedAt >= range.to) continue;
+    // Not counted from `range.from`: the first period is counted from its own
+    // start, so the completions before the range that belong to it count too.
+    // A completion of a period that is not emitted is ignored below.
+    if (completion.completedAt >= range.to) continue;
 
     const ritual = rituals.find((candidate) => candidate.id === completion.ritualId);
     if (ritual === undefined) continue;

@@ -333,6 +333,9 @@ export function createOpsService(
       });
       if (outcome === undefined) throw notFound('adoption candidate', input.externalId);
       if (!outcome.ok) {
+        if (outcome.refusal === 'already_linked') {
+          throw new ApiError('conflict', 'that object is already linked to something in prisme');
+        }
         throw new ApiError('invalid_request', ADOPT_REFUSAL_MESSAGES[outcome.refusal]);
       }
 

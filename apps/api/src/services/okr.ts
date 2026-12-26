@@ -197,21 +197,24 @@ export function createObjectiveService(store: ApiStore): ObjectiveService {
       const objective = await store.okr.getObjective(objectiveId);
       if (objective === undefined) throw notFound('objective', objectiveId);
 
-      for (const initiativeId of input.servedBy) {
+      // An initiative named twice serves the key result once.
+      const servedBy = [...new Set(input.servedBy)];
+      for (const initiativeId of servedBy) {
         const initiative = await store.initiatives.get(initiativeId);
         if (initiative === undefined) throw notFound('initiative', initiativeId);
       }
 
-      const created = await store.okr.createKeyResult(objectiveId, input);
+      const created = await store.okr.createKeyResult(objectiveId, { ...input, servedBy });
       return toKeyResultDto(created);
     },
 
     async updateKeyResult(id, input): Promise<KeyResultDtoShape> {
-      for (const initiativeId of input.servedBy ?? []) {
+      const servedBy = input.servedBy === undefined ? undefined : [...new Set(input.servedBy)];
+      for (const initiativeId of servedBy ?? []) {
         const initiative = await store.initiatives.get(initiativeId);
         if (initiative === undefined) throw notFound('initiative', initiativeId);
       }
-      const updated = await store.okr.updateKeyResult(id, input);
+      const updated = await store.okr.updateKeyResult(id, { ...input, servedBy });
       if (updated === undefined) throw notFound('key result', id);
       return keyResultOrThrow(id);
     },

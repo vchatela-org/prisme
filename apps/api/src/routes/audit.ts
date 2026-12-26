@@ -8,7 +8,7 @@ import {
   writeAuditOutcome,
   writeAuditTool,
 } from '../dto/audit.js';
-import { csvOf, instant } from '../dto/common.js';
+import { csvOf, requestInstant } from '../dto/common.js';
 import { defineRoute, noQuery, pageQuery, type ApiRoute } from './kit.js';
 
 /**
@@ -35,8 +35,8 @@ export const auditRoutes: readonly ApiRoute[] = [
       outcome: writeAuditOutcome.optional(),
       origin: writeAuditOrigin.optional(),
       entityId: z.string().min(1).max(200).optional(),
-      from: instant.optional(),
-      to: instant.optional(),
+      from: requestInstant.optional(),
+      to: requestInstant.optional(),
       search: z.string().trim().min(1).max(200).optional(),
     }),
     response: ExternalWritePageDto,

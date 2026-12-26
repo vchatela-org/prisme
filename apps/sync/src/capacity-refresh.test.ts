@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ConnectorError, type Completion, type TaskToolClient } from '@prisme/connectors';
+import { ritualPeriodOf } from '@prisme/domain';
 import { backfill } from './backfill/run.js';
 import type { StoredCompletion } from './backfill/types.js';
 import { createFakeStore, createFakeTaskClient } from './backfill/test-support/fakes.js';
@@ -355,4 +356,80 @@ describe('whole weeks', () => {
     }
     expect(state.attributed.size).toBe(3);
   });
+});
+
+describe('a ritual tied to a task', () => {
+  /*
+   * The refresh rewrites the period the window starts in, so that period has to
+   * be read from its first completion. Read from the window's first instant
+   * instead, the row for the period comes out short, and the next day's refresh
+   * (whose window has moved on) never corrects it.
+   */
+  const DAY = 86_400_000;
+  const FINAL = new Date('2026-10-04T20:00:00Z');
+
+  function periodEnd(cadence: string, periodStart: string): Date {
+    const start = new Date(`${periodStart}T00:00:00Z`);
+    if (cadence === 'monthly') {
+      return new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1));
+    }
+    if (cadence === 'quarterly') {
+      return new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 3, 1));
+    }
+    return new Date(start.getTime() + 7 * DAY);
+  }
+
+  it.each([
+    ['daily', 1],
+    ['weekly', 7],
+    ['monthly', 30],
+    ['quarterly', 90],
+  ] as const)(
+    'records every %s period whose end has passed in full, across daily refreshes',
+    async (cadence, step) => {
+      const everything: StoredCompletion[] = [];
+      for (
+        let at = Date.parse('2026-07-06T07:00:00Z');
+        at <= Date.parse('2026-10-04T07:00:00Z');
+        at += step * DAY
+      ) {
+        everything.push(stored('t', new Date(at).toISOString(), 'p-alpha'));
+      }
+
+      const { store, state } = createFakeStore({
+        rituals: [{ id: 'r', name: 'r', areaKey: 'alpha', cadence, externalTaskId: 't' }],
+      });
+
+      // Each day's refresh sees only what had happened by then, as the daily
+      // timer does.
+      for (let day = Date.parse('2026-07-06T20:00:00Z'); day <= FINAL.getTime(); day += DAY) {
+        const now = new Date(day);
+        state.completions.clear();
+        for (const completion of everything) {
+          if (completion.completedAt <= now) {
+            state.completions.set(
+              `${completion.externalTaskId}@${completion.completedAt.toISOString()}`,
+              completion,
+            );
+          }
+        }
+        await refreshCapacity({ ...options({ now }), store });
+      }
+
+      // Periods from the first completion's on: the ones before it are empty
+      // because nothing was done, which is not what this test is about.
+      const firstPeriod = ritualPeriodOf(cadence, new Date('2026-07-06T07:00:00Z')).periodStart;
+      const over = [...state.adherence.values()].filter(
+        (period) =>
+          period.periodStart >= firstPeriod && periodEnd(cadence, period.periodStart) <= FINAL,
+      );
+      expect(over.length).toBeGreaterThan(0);
+      for (const period of over) {
+        expect(period).toMatchObject({
+          completions: period.opportunities,
+          excess: 0,
+        });
+      }
+    },
+  );
 });

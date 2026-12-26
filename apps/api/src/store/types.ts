@@ -490,7 +490,8 @@ export type AdoptOutcome =
       readonly kind: string;
       readonly record: AdoptionRecord;
     }
-  | { readonly ok: false; readonly refusal: AdoptRefusal };
+  /** `already_linked`: a repeat of an adoption, which the queue would not offer. */
+  | { readonly ok: false; readonly refusal: AdoptRefusal | 'already_linked' };
 
 /**
  * What a merge did, or why it could not.
@@ -974,7 +975,26 @@ export interface ApiStore {
       page: PageRequest,
     ): Promise<Paged<TakeawayRecord>>;
     getTakeaway(id: string): Promise<TakeawayRecord | undefined>;
-    promoteTakeaway(id: string, initiativeId: string): Promise<void>;
+    /**
+     * Creates the initiative and links the takeaway to it, in one transaction.
+     * `undefined` when there is no such takeaway; `already_promoted` when it
+     * was promoted before, so two promotions cannot both succeed.
+     */
+    promoteTakeaway(
+      id: string,
+      input: {
+        readonly title: string;
+        readonly areaKey: string;
+        readonly value: number;
+        readonly timeCriticality: number;
+        readonly risk: number;
+        readonly size: number;
+      },
+    ): Promise<
+      | { readonly ok: true; readonly initiativeId: string }
+      | { readonly ok: false; readonly refusal: 'already_promoted' }
+      | undefined
+    >;
     rituals(): Promise<readonly RitualRecord[]>;
     getRitual(id: string): Promise<RitualRecord | undefined>;
     /**
