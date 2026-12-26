@@ -5,6 +5,7 @@ import {
   dayOf,
   daysBetween,
   isWeekend,
+  nudgedStart,
   thinLabels,
   widthOf,
   ZOOMS,
@@ -199,5 +200,24 @@ describe('tick labels', () => {
     const labels = scale.ticks.map((tick) => tick.label).filter((label) => label !== null);
     expect(labels).toContain('Jan 2027');
     expect(labels.some((label) => label === 'Dec')).toBe(true);
+  });
+});
+
+describe('nudgedStart', () => {
+  // 2027-01-04 is a Monday, 2027-01-08 a Friday, 2027-01-06 a Wednesday.
+  it('moves a Monday back to the Friday before, not to the Sunday', () => {
+    expect(nudgedStart('2027-01-04', 'week', -1)).toBe('2027-01-01');
+  });
+
+  it('moves a Friday forward to the Monday after', () => {
+    expect(nudgedStart('2027-01-08', 'week', 1)).toBe('2027-01-11');
+  });
+
+  it('moves a Wednesday back to the Tuesday', () => {
+    expect(nudgedStart('2027-01-06', 'week', -1)).toBe('2027-01-05');
+  });
+
+  it('keeps a Monday 28 days away at the year zoom', () => {
+    expect(nudgedStart('2027-01-04', 'year', 1)).toBe('2027-02-01');
   });
 });

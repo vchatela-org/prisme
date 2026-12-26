@@ -74,6 +74,21 @@ export const NUDGE_DAYS: Readonly<Record<Zoom, number>> = {
 };
 
 /**
+ * The start one keyboard nudge asks for, from `start` in the given direction.
+ *
+ * A week-zoom nudge from a Monday backwards lands on a Sunday, which the plan
+ * answers with the Monday again, so the bar could never move left. Weekend
+ * days are therefore skipped in the direction of travel, so the request is a
+ * day the plan can give. Pure calendar arithmetic: the answer still comes from
+ * the API.
+ */
+export function nudgedStart(start: string, zoom: Zoom, direction: 1 | -1): string {
+  let day = dayOf(start) + NUDGE_DAYS[zoom] * direction;
+  while (isWeekend(day)) day += direction;
+  return dateOfDay(day);
+}
+
+/**
  * The closest two tick labels may sit, in pixels.
  *
  * W09 found both halves of this the hard way on the KPI charts: a label drawn

@@ -102,7 +102,9 @@ export function CaptureForm({
           id="capture-title"
           ref={field}
           value={title}
-          disabled={pending}
+          // readOnly, not disabled: a disabled input loses the focus that the
+          // next capture is sent back to.
+          readOnly={pending}
           placeholder="One line. Decide what it is later."
           onChange={(event) => {
             setTitle(event.target.value);

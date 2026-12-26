@@ -6,6 +6,7 @@ import { useState, useTransition } from 'react';
 import type { SettingsArea } from '@/lib/contracts';
 import { updateArea } from '../../settings-actions';
 import { ColourPicker } from '../colour-picker';
+import { parseDecimal } from '@/lib/decimal';
 import { settled } from '@/lib/settled';
 
 /**
@@ -35,6 +36,9 @@ export function AreaDetailsForm({
   const { toast } = useToast();
   const router = useRouter();
 
+  const budgetInvalid =
+    area.kind === 'run' && budget.trim() !== '' && !Number.isFinite(parseDecimal(budget));
+
   const save = (): void => {
     startTransition(async () => {
       const result = await settled(updateArea)({
@@ -43,7 +47,7 @@ export function AreaDetailsForm({
         active,
         colorSlot,
         ...(area.kind === 'run'
-          ? { runBudgetHoursPerWeek: budget.trim() === '' ? null : Number(budget) }
+          ? { runBudgetHoursPerWeek: budget.trim() === '' ? null : parseDecimal(budget) }
           : {}),
       });
       toast({
@@ -89,16 +93,16 @@ export function AreaDetailsForm({
             <Label htmlFor="area-budget">Hours per week for upkeep</Label>
             <Input
               id="area-budget"
-              type="number"
-              min={0}
-              max={168}
-              step={0.5}
+              inputMode="decimal"
               className="w-32"
               value={budget}
               onChange={(event) => {
                 setBudget(event.target.value);
               }}
             />
+            {budgetInvalid ? (
+              <FieldHint tone="error">Write one number, such as 7.5 or 7,5.</FieldHint>
+            ) : null}
             <FieldHint>The Run lane is budgeted in hours, not as a share of capacity.</FieldHint>
           </Field>
         ) : null}
@@ -118,7 +122,7 @@ export function AreaDetailsForm({
         </label>
 
         <div>
-          <Button onClick={save} disabled={pending || name.trim() === ''}>
+          <Button onClick={save} disabled={pending || name.trim() === '' || budgetInvalid}>
             {pending ? 'Saving…' : 'Save'}
           </Button>
         </div>

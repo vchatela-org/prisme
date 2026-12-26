@@ -3,6 +3,7 @@
 import { Button, FieldHint, Input, Label, useToast } from '@prisme/ui';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
+import { parseDecimal } from '@/lib/decimal';
 import { addMeasurement } from '../objective-actions';
 import { settled } from '@/lib/settled';
 
@@ -34,7 +35,7 @@ export function MeasurementForm({
   const { toast } = useToast();
   const router = useRouter();
 
-  const parsed = value.trim() === '' ? Number.NaN : Number(value);
+  const parsed = parseDecimal(value);
   const ready = Number.isFinite(parsed);
 
   const submit = (): void => {
@@ -71,7 +72,6 @@ export function MeasurementForm({
           <div className="flex items-center gap-1">
             <Input
               id={`measure-${keyResultId}`}
-              type="number"
               inputMode="decimal"
               className="w-24 text-right tabular-nums"
               value={value}
@@ -85,6 +85,9 @@ export function MeasurementForm({
             />
             <span className="text-xs text-ink-muted">{unit}</span>
           </div>
+          {value.trim() !== '' && !ready ? (
+            <FieldHint tone="error">Write one number, such as 12.5 or 12,5.</FieldHint>
+          ) : null}
         </div>
 
         <div className="flex min-w-48 flex-1 flex-col gap-1">

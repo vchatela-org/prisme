@@ -9,7 +9,7 @@ import {
   useToast,
 } from '@prisme/ui';
 import { useRouter } from 'next/navigation';
-import { useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { saveEstimates } from '@/lib/actions';
 import type { Fibonacci, Initiative } from '@/lib/contracts';
 import { settled } from '@/lib/settled';
@@ -43,6 +43,15 @@ const FIELDS: readonly { field: EstimateField; label: string; hint: string }[] =
   { field: 'size', label: 'Size', hint: 'The effort, on the same scale as everything else.' },
 ];
 
+function estimatesOf(initiative: Initiative): Record<EstimateField, Fibonacci> {
+  return {
+    value: initiative.value,
+    timeCriticality: initiative.timeCriticality,
+    risk: initiative.risk,
+    size: initiative.size,
+  };
+}
+
 export interface EstimateEditorProps {
   initiative: Initiative;
   /** `row` is the compact popover; `panel` lays the four out for a detail page. */
@@ -54,28 +63,31 @@ export function EstimateEditor({ initiative, variant = 'row' }: EstimateEditorPr
   const { toast } = useToast();
   const [pending, startTransition] = useTransition();
 
-  const [estimates, setEstimates] = useState<Record<EstimateField, Fibonacci>>({
-    value: initiative.value,
-    timeCriticality: initiative.timeCriticality,
-    risk: initiative.risk,
-    size: initiative.size,
-  });
+  const [estimates, setEstimates] = useState<Record<EstimateField, Fibonacci>>(() =>
+    estimatesOf(initiative),
+  );
   // The initiative the estimates were last taken from. A server refresh with a
   // new one replaces them, unless a write is still in flight.
   const [seen, setSeen] = useState(initiative);
   if (!pending && seen !== initiative) {
     setSeen(initiative);
-    setEstimates({
-      value: initiative.value,
-      timeCriticality: initiative.timeCriticality,
-      risk: initiative.risk,
-      size: initiative.size,
-    });
+    setEstimates(estimatesOf(initiative));
   }
 
+  // The selects stay usable while a write is in flight, or the keyboard focus
+  // would be lost after every step. So writes can overlap: a refused one puts
+  // back what the server last confirmed, and only when nothing newer was chosen.
+  const confirmed = useRef<Record<EstimateField, Fibonacci>>(estimatesOf(initiative));
+  const lastWrite = useRef<Partial<Record<EstimateField, number>>>({});
+  useEffect(() => {
+    confirmed.current = estimatesOf(initiative);
+  }, [initiative]);
+
   const change = (field: EstimateField, next: Fibonacci): void => {
-    const previous = estimates[field];
-    if (previous === next) return;
+    if (estimates[field] === next) return;
+
+    const mine = (lastWrite.current[field] ?? 0) + 1;
+    lastWrite.current[field] = mine;
 
     // Optimistic: the select shows the new value immediately, and is put back
     // if the write fails. A select that snaps back with no explanation reads
@@ -85,9 +97,13 @@ export function EstimateEditor({ initiative, variant = 'row' }: EstimateEditorPr
     startTransition(async () => {
       const result = await settled(saveEstimates)({ id: initiative.id, [field]: next });
       if (result.ok) {
+        confirmed.current = { ...confirmed.current, [field]: next };
         router.refresh();
       } else {
-        setEstimates((current) => ({ ...current, [field]: previous }));
+        if (lastWrite.current[field] === mine) {
+          const back = confirmed.current[field];
+          setEstimates((current) => ({ ...current, [field]: back }));
+        }
         toast({ title: result.title, description: result.description, tone: 'error' });
       }
     });
@@ -133,7 +149,6 @@ export function EstimateEditor({ initiative, variant = 'row' }: EstimateEditorPr
         onValueChange={(next) => {
           change(field, next);
         }}
-        disabled={pending}
       />
       <p className="text-xs text-ink-muted">{hint}</p>
     </div>
