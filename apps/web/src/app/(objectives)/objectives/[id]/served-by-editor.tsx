@@ -78,6 +78,8 @@ export function ServedByEditor({
         size="sm"
         className="self-start px-0"
         onClick={() => {
+          // Start from what the server has now, not what this mounted with.
+          setSelected(servedBy);
           setOpen(true);
         }}
       >

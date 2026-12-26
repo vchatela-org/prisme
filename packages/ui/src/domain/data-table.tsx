@@ -111,22 +111,30 @@ export function DataTable<T>({
   const onKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLTableElement>) => {
       if (!GRID_KEYS.has(event.key)) return;
+      // The position is that of the cell the key was pressed in, not the stored
+      // one: a click on a header that does not sort, or a refresh that moves the
+      // row, leaves the stored one behind. Keys pressed in a control inside a
+      // cell, or in a popover or dialog opened from one, bubble up here through
+      // the portal: no cell is their target, and they are not grid movement.
+      const at = [...cells.current].find(([, element]) => element === event.target)?.[0];
+      if (at === undefined) return;
+      const [row = 0, col = 0] = at.split(':').map(Number);
 
       const next = moveFocus(
-        focus,
+        { row, col },
         event.key,
         { rows: visibleRows.length, cols: visibleColumns.length },
         // Meta as well as Control, so the shortcut is the one a Mac reader
         // already has in their fingers.
         { ctrl: event.ctrlKey || event.metaKey },
       );
-      if (next.row === focus.row && next.col === focus.col) return;
+      if (next.row === row && next.col === col) return;
 
       event.preventDefault();
       setFocus(next);
       cells.current.get(`${String(next.row)}:${String(next.col)}`)?.focus();
     },
-    [focus, visibleRows.length, visibleColumns.length],
+    [visibleRows.length, visibleColumns.length],
   );
 
   const registerCell = useCallback(
@@ -292,13 +300,19 @@ export function DataTable<T>({
                     key={column.id}
                     ref={registerCell(`${String(rowIndex)}:${String(col)}`)}
                     tabIndex={isFocused(rowIndex, col) ? 0 : -1}
-                    onFocus={() => {
+                    onFocus={(event) => {
+                      // Focus from a popover or dialog opened in this cell bubbles
+                      // here too; only the cell's own focus moves the grid.
+                      if (!event.currentTarget.contains(event.target)) return;
                       setFocus({ row: rowIndex, col });
                     }}
-                    onClick={() => {
+                    onClick={(event) => {
+                      if (!event.currentTarget.contains(event.target as Node)) return;
                       setFocus({ row: rowIndex, col });
                     }}
                     onKeyDown={(event) => {
+                      // Enter on a button inside the cell belongs to that button.
+                      if (event.target !== event.currentTarget) return;
                       if (event.key === 'Enter' && onRowActivate) {
                         event.preventDefault();
                         onRowActivate(row);

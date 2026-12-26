@@ -1,6 +1,13 @@
 'use client';
 
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@prisme/ui';
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@prisme/ui';
 import { useEffect, useState } from 'react';
 import { CaptureForm, type AreaChoice } from '@/app/(create)/create/capture/capture-form';
 import { loadAreasForCapture } from './capture-areas';
@@ -33,17 +40,27 @@ export function CaptureDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const [areas, setAreas] = useState<readonly AreaChoice[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  // Bumped by "Try again" to load once more.
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!open || areas !== null) return;
     let live = true;
-    void loadAreasForCapture().then((loaded) => {
-      if (live) setAreas(loaded);
-    });
+    loadAreasForCapture().then(
+      (loaded) => {
+        if (!live) return;
+        if (loaded === null) setFailed(true);
+        else setAreas(loaded);
+      },
+      () => {
+        if (live) setFailed(true);
+      },
+    );
     return () => {
       live = false;
     };
-  }, [open, areas]);
+  }, [open, areas, attempt]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -55,15 +72,31 @@ export function CaptureDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {areas === null ? (
-          <p className="text-sm text-ink-secondary">Loading areas…</p>
-        ) : (
+        {areas !== null ? (
           <CaptureForm
             areas={areas}
             onCaptured={() => {
               onOpenChange(false);
             }}
           />
+        ) : failed ? (
+          <div className="flex flex-col items-start gap-2">
+            <p role="alert" className="text-sm text-status-critical">
+              The areas could not be read, so nothing can be captured right now.
+            </p>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setFailed(false);
+                setAttempt((count) => count + 1);
+              }}
+            >
+              Try again
+            </Button>
+          </div>
+        ) : (
+          <p className="text-sm text-ink-secondary">Loading areas…</p>
         )}
       </DialogContent>
     </Dialog>

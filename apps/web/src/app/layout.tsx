@@ -1,4 +1,4 @@
-import { AreaColorProvider, CspNonceProvider, ThemeProvider } from '@prisme/ui';
+import { AreaColorProvider, CspNonceProvider, ThemeProvider, ToastProvider } from '@prisme/ui';
 import { parseThemePreference, THEME_COOKIE } from '@prisme/ui/server';
 import { cookies, headers } from 'next/headers';
 import type { ReactNode } from 'react';
@@ -42,6 +42,14 @@ export const metadata = {
  * The map is the instance's own: a colour chosen on the Settings screen, else
  * the key's hash (`instanceAreaColors`).
  *
+ * ## Why the toast provider is mounted here
+ *
+ * A form shows a toast and then navigates to another route group, and each
+ * group's layout has its own frame. A provider inside the frame unmounts on
+ * that navigation, so the message a person was just told would vanish. One
+ * provider here outlives every route, so a message shown before a navigation
+ * survives it.
+ *
  * ## The nonce, and why it is read here
  *
  * `CspNonceProvider` carries the **per-request CSP nonce** so that the
@@ -69,7 +77,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body>
         <CspNonceProvider nonce={nonce}>
           <AreaColorProvider overrides={areaColors}>
-            <ThemeProvider initial={preference}>{children}</ThemeProvider>
+            <ThemeProvider initial={preference}>
+              <ToastProvider>{children}</ToastProvider>
+            </ThemeProvider>
           </AreaColorProvider>
         </CspNonceProvider>
       </body>

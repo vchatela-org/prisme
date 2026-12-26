@@ -259,8 +259,10 @@ export async function createInitiative(input: InitiativeInput): Promise<ActionRe
 
   // A second request rather than a field on the first, because the page is a
   // separate decision with its own endpoint and its own three states. A
-  // failure here leaves a created initiative with no page, which is the
-  // recoverable half — the button on its detail page asks again.
+  // refusal here does not stop the rest: the initiative already exists, so
+  // returning now would leave the form up and a second press would create a
+  // second one. The page is asked for again from the initiative's own screen.
+  let pageRefused = false;
   if (parsed.data.page.mode !== 'none') {
     const page = await apiFetch({
       path: `/initiatives/${encodeURIComponent(created.data.id)}/page`,
@@ -268,16 +270,7 @@ export async function createInitiative(input: InitiativeInput): Promise<ActionRe
       body: { page: parsed.data.page },
       schema: initiativeSchema,
     });
-
-    if (!page.ok) {
-      revalidateCreations();
-      return {
-        ok: false,
-        title: 'Created, but the page was not arranged',
-        description:
-          'The initiative exists and is scored. Ask for its page again from its detail screen — nothing was lost.',
-      };
-    }
+    pageRefused = !page.ok;
   }
 
   // Added after the creation rather than with it: `servedBy` belongs to the
@@ -298,6 +291,15 @@ export async function createInitiative(input: InitiativeInput): Promise<ActionRe
     // Still a success, and still navigates away: the initiative exists, and
     // staying on the form invites pressing *Create* again for a second one.
     if (!served.ok) {
+      if (pageRefused) {
+        return {
+          ok: true,
+          title: 'Created, but neither its page nor its key result was arranged',
+          description:
+            'The initiative exists and is scored. Ask for its page again from its own screen, and link it from the key result on its objective.',
+          href: `/initiative/${created.data.id}`,
+        };
+      }
       return {
         ok: true,
         title: 'Created, but not linked to its key result',
@@ -311,6 +313,16 @@ export async function createInitiative(input: InitiativeInput): Promise<ActionRe
     revalidatePath(`/objectives/${served.data.objectiveId}`);
     revalidatePath('/review/monthly');
 
+    if (pageRefused) {
+      return {
+        ok: true,
+        title: 'Created, but the page was not arranged',
+        description:
+          'The initiative exists, is scored and serves its key result. Ask for its page again from its own screen.',
+        href: `/initiative/${created.data.id}`,
+      };
+    }
+
     return {
       ok: true,
       title: 'Initiative created, serving its key result',
@@ -322,6 +334,16 @@ export async function createInitiative(input: InitiativeInput): Promise<ActionRe
 
   revalidateCreations();
   revalidatePath(`/initiative/${created.data.id}`);
+
+  if (pageRefused) {
+    return {
+      ok: true,
+      title: 'Created, but the page was not arranged',
+      description:
+        'The initiative exists and is scored. Ask for its page again from its own screen.',
+      href: `/initiative/${created.data.id}`,
+    };
+  }
 
   return {
     ok: true,
