@@ -111,6 +111,10 @@ export function DataTable<T>({
   const onKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLTableElement>) => {
       if (!GRID_KEYS.has(event.key)) return;
+      // Keys pressed in a control inside a cell, or in a popover or dialog
+      // opened from one, bubble up here through the portal: those are not
+      // grid movement.
+      if (event.target !== cells.current.get(`${String(focus.row)}:${String(focus.col)}`)) return;
 
       const next = moveFocus(
         focus,
@@ -292,13 +296,19 @@ export function DataTable<T>({
                     key={column.id}
                     ref={registerCell(`${String(rowIndex)}:${String(col)}`)}
                     tabIndex={isFocused(rowIndex, col) ? 0 : -1}
-                    onFocus={() => {
+                    onFocus={(event) => {
+                      // Focus from a popover or dialog opened in this cell bubbles
+                      // here too; only the cell's own focus moves the grid.
+                      if (!event.currentTarget.contains(event.target)) return;
                       setFocus({ row: rowIndex, col });
                     }}
-                    onClick={() => {
+                    onClick={(event) => {
+                      if (!event.currentTarget.contains(event.target as Node)) return;
                       setFocus({ row: rowIndex, col });
                     }}
                     onKeyDown={(event) => {
+                      // Enter on a button inside the cell belongs to that button.
+                      if (event.target !== event.currentTarget) return;
                       if (event.key === 'Enter' && onRowActivate) {
                         event.preventDefault();
                         onRowActivate(row);
