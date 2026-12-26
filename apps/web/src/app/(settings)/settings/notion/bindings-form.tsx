@@ -91,6 +91,9 @@ function BindingEditor({ binding }: { binding: Row }) {
         description: result.description,
         tone: result.ok ? (result.checkError ? 'info' : 'success') : 'error',
       });
+      // Unbind empties the box only once the answer is in: a refused unbind
+      // leaves the binding, and its text, where they were.
+      if (result.ok && externalId === null) setValue('');
       if (result.ok) router.refresh();
     });
   };
@@ -134,7 +137,6 @@ function BindingEditor({ binding }: { binding: Row }) {
             variant="ghost"
             disabled={pending}
             onClick={() => {
-              setValue('');
               submit(null);
             }}
           >

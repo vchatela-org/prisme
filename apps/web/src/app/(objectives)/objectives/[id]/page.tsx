@@ -11,6 +11,7 @@ import {
 } from '@prisme/ui';
 import Link from 'next/link';
 import { ApiFailureState } from '@/components/api-failure';
+import { instanceToday } from '@/lib/instance-day';
 import { apiFetch } from '@/lib/api';
 import {
   areaListSchema,
@@ -94,7 +95,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
  */
 export default async function ObjectivePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = instanceToday();
 
   const objective = await apiFetch({
     path: `/objectives/${encodeURIComponent(id)}`,

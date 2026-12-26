@@ -1,6 +1,7 @@
 import { AreaBadge, Badge, Button, Card, EmptyState, Section, StatRow, StatTile } from '@prisme/ui';
 import Link from 'next/link';
 import { ApiFailureState } from '@/components/api-failure';
+import { instanceToday } from '@/lib/instance-day';
 import { apiFetch } from '@/lib/api';
 import {
   areaListSchema,
@@ -86,7 +87,7 @@ const IN_FLIGHT = 'now,next,waiting,review';
  * `active` ahead of time. On the first day of its period it moves up by itself.
  */
 export default async function ObjectivesPage() {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = instanceToday();
 
   const [objectives, areas, inFlight] = await Promise.all([
     apiFetch({

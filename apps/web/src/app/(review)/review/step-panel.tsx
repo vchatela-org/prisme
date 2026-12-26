@@ -2,6 +2,7 @@ import { AreaBadge, Button, Card, EmptyState, StatRow, StatTile } from '@prisme/
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { ApiFailureState } from '@/components/api-failure';
+import { instanceToday } from '@/lib/instance-day';
 import { apiFetch } from '@/lib/api';
 import {
   areaListSchema,
@@ -649,7 +650,7 @@ async function LanesPanel() {
 
 async function ObjectiveProgressPanel() {
   const nameOf = await areaNamer();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = instanceToday();
   const objectives = await apiFetch({
     path: '/objectives',
     query: { status: 'active', limit: String(LIMIT) },
@@ -741,7 +742,7 @@ async function OrphansPanel() {
   if (!objectives.ok) return <ApiFailureState failure={objectives} surface="the objectives" />;
 
   // Nothing is owed yet to an objective whose period has not started.
-  const today = new Date().toISOString().slice(0, 10);
+  const today = instanceToday();
   const active = splitUpcoming(objectives.data.items, today).started.filter(
     (objective) => objective.status === 'active',
   );

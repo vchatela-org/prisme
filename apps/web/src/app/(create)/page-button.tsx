@@ -162,6 +162,14 @@ export function PageButton({
     ) : null;
   const waitingForChoice = choice.show && templateId === undefined;
 
+  if (state === 'unknown') {
+    return (
+      <p className="text-sm text-ink-secondary">
+        prisme could not read whether a page was already asked for. Reload to try again.
+      </p>
+    );
+  }
+
   if (state === 'requested') {
     return (
       <div className="flex flex-col gap-2">

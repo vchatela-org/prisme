@@ -14,7 +14,7 @@ import type { CreationIntent, PageTemplates, SearchMatch } from './contracts';
 // ADR-0011's three states
 // ---------------------------------------------------------------------------
 
-export type PageState = 'absent' | 'present' | 'requested';
+export type PageState = 'absent' | 'present' | 'requested' | 'unknown';
 
 /**
  * Which of the page button's states an entity is in.
@@ -29,12 +29,17 @@ export type PageState = 'absent' | 'present' | 'requested';
  * because the thing to do about it is wait. Rendering it as `absent` would
  * show a *Create page* button that enqueues a second intent every time it is
  * pressed, which is exactly how a person makes four pages for one initiative.
+ *
+ * `unknown` is the read having failed (`intents` is `null`): nothing is known
+ * about a request, so nothing is offered either. Offering **Create page** then
+ * could ask for a second page, which is why it is not the same as `absent`.
  */
 export function pageStateOf(
   externalPageId: string | null,
-  intents: readonly CreationIntent[],
+  intents: readonly CreationIntent[] | null,
 ): PageState {
   if (externalPageId !== null) return 'present';
+  if (intents === null) return 'unknown';
   const requested = intents.some(
     (intent) => intent.objectKind === 'page' && intent.state !== 'satisfied',
   );
