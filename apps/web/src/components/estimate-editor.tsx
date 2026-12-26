@@ -59,6 +59,18 @@ export function EstimateEditor({ initiative, variant = 'row' }: EstimateEditorPr
     risk: initiative.risk,
     size: initiative.size,
   });
+  // The initiative the estimates were last taken from. A server refresh with a
+  // new one replaces them, unless a write is still in flight.
+  const [seen, setSeen] = useState(initiative);
+  if (!pending && seen !== initiative) {
+    setSeen(initiative);
+    setEstimates({
+      value: initiative.value,
+      timeCriticality: initiative.timeCriticality,
+      risk: initiative.risk,
+      size: initiative.size,
+    });
+  }
 
   const change = (field: EstimateField, next: Fibonacci): void => {
     const previous = estimates[field];

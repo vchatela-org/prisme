@@ -66,6 +66,13 @@ export function StatusMenu({ initiative, counts, allowed, size = 'sm' }: StatusM
   const [optimistic, setOptimistic] = useState<InitiativeStatus | null>(null);
   const [proposed, setProposed] = useState<InitiativeStatus | null>(null);
   const [reason, setReason] = useState('');
+  // The initiative the optimistic value was set against. When the server sends
+  // a new one, the optimistic value is stale and is dropped.
+  const [seen, setSeen] = useState(initiative);
+  if (!pending && seen !== initiative) {
+    setSeen(initiative);
+    setOptimistic(null);
+  }
 
   const shown = optimistic ?? initiative.status;
   const options = (allowed ?? INITIATIVE_STATUSES).filter((status) => status !== initiative.status);
@@ -84,9 +91,9 @@ export function StatusMenu({ initiative, counts, allowed, size = 'sm' }: StatusM
       if (result.ok) {
         toast({ title: result.message, tone: 'success' });
         setReason('');
-        // The server components re-render with the real value; the optimistic
-        // one is dropped only once that has happened, or the chip would flick
-        // back to the old status for a frame.
+        // The server components re-render with the real value. The optimistic
+        // one stays until that new initiative arrives (see above), or the chip
+        // would flick back to the old status for a frame.
         router.refresh();
       } else {
         setOptimistic(null);

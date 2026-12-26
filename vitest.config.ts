@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
 /**
@@ -32,6 +33,15 @@ const INTEGRATION = [
 ];
 
 export default defineConfig({
+  // Top level, not per project: a project's own `resolve` was not applied.
+  // apps/web's tsconfig says `jsx: preserve` (Next), which vitest cannot run,
+  // so its component tests need the automatic runtime and the `@/` alias.
+  oxc: { jsx: { runtime: 'automatic' } },
+  resolve: {
+    alias: [
+      { find: /^@\//, replacement: fileURLToPath(new URL('./apps/web/src/', import.meta.url)) },
+    ],
+  },
   test: {
     projects: [
       {

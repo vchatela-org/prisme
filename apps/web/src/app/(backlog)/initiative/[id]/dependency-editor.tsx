@@ -49,6 +49,8 @@ export function DependencyEditor({
           variant="secondary"
           size="sm"
           onClick={() => {
+            // Start from what the server has now, not what this mounted with.
+            setChosen(new Set(current));
             setOpen(true);
           }}
         >

@@ -41,6 +41,13 @@ export function DateFieldEditor({
   const [date, setDate] = useState(value ?? '');
 
   const current = value ?? '';
+  // The server value this field last showed. A refresh with a new one replaces
+  // what is shown, but never text the user has typed and not yet saved.
+  const [seen, setSeen] = useState(current);
+  if (seen !== current) {
+    setSeen(current);
+    if (date === seen) setDate(current);
+  }
   const dirty = date !== current;
 
   const write = (next: string | null): void => {

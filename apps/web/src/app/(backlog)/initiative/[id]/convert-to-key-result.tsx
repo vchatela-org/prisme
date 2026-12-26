@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { convertToKeyResult } from '@/lib/actions';
+import { parseDecimal } from '@/lib/decimal';
 
 interface ObjectiveChoice {
   readonly id: string;
@@ -89,7 +90,7 @@ export function ConvertToKeyResult({
     );
   }
 
-  const number = Number(target);
+  const number = parseDecimal(target);
   const ready =
     objectiveId !== '' &&
     statement.trim() !== '' &&
@@ -162,6 +163,9 @@ export function ConvertToKeyResult({
               setTarget(event.target.value);
             }}
           />
+          {target.trim() !== '' && !Number.isFinite(number) ? (
+            <FieldHint tone="error">Write one number, such as 12.5 or 12,5.</FieldHint>
+          ) : null}
         </div>
         <div className="flex flex-col gap-1">
           <Label htmlFor="convert-unit">Unit</Label>

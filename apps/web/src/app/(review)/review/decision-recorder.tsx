@@ -108,7 +108,18 @@ export function DecisionRecorder({
               ? ` ${String(remaining)} step${remaining === 1 ? ' is' : 's are'} still unticked; they will be listed in the artefact as not covered.`
               : ''}
           </p>
-          <Button variant="secondary" onClick={close} disabled={pending} className="self-start">
+          {/* Closing with text in the box would drop it: the review is closed after it. */}
+          {ready ? (
+            <p className="text-sm text-status-warning">
+              Record the decision typed above, or clear it, before closing.
+            </p>
+          ) : null}
+          <Button
+            variant="secondary"
+            onClick={close}
+            disabled={pending || ready}
+            className="self-start"
+          >
             {pending ? 'Closing…' : 'Close this review'}
           </Button>
         </div>
