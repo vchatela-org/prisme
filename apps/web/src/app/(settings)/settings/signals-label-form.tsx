@@ -41,8 +41,6 @@ export function SignalsLabelForm({ setting }: { setting: SignalsLabel }) {
         description: result.description,
         tone: result.ok ? 'success' : 'error',
       });
-      // "Turn off" clears the label on the server; clear the box with it.
-      if (result.ok && input.label === null) setLabel('');
       if (result.ok) router.refresh();
     });
   };

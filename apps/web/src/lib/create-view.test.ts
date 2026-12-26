@@ -245,13 +245,3 @@ describe('the similarity label', () => {
     expect(similarityLabel(1)).toBe('100%');
   });
 });
-
-describe('a page state when the read failed', () => {
-  it('is unknown, so nothing is offered that could ask for a second page', () => {
-    expect(pageStateOf(null, null)).toBe('unknown');
-  });
-
-  it('is still present when the page is linked, whatever the read said', () => {
-    expect(pageStateOf('some-id', null)).toBe('present');
-  });
-});

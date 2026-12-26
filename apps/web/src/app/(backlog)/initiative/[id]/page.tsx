@@ -331,9 +331,7 @@ export default async function InitiativePage({ params }: { params: Promise<{ id:
       >
         {!tasks.ok || tasks.data.items.length === 0 ? (
           <p className="text-sm text-ink-secondary">
-            {tasks.ok
-              ? 'No tasks are mirrored under this initiative yet.'
-              : 'The tasks could not be read. Reload to try again.'}
+            No tasks are mirrored under this initiative yet.
           </p>
         ) : (
           <div className="flex flex-col gap-3">
@@ -372,7 +370,7 @@ export default async function InitiativePage({ params }: { params: Promise<{ id:
       >
         <PageButton
           initiativeId={data.id}
-          state={pageStateOf(data.externalPageId, creations.ok ? creations.data.items : null)}
+          state={pageStateOf(data.externalPageId, creations.ok ? creations.data.items : [])}
           // `undefined` until the instance supplies a template, and `undefined`
           // again if the identifier cannot be turned into a link on that
           // template's own origin. The button says which state it is in.
@@ -386,11 +384,7 @@ export default async function InitiativePage({ params }: { params: Promise<{ id:
         description="The event log for this initiative — append-only, and the same rows the KPIs are computed from."
       >
         {!events.ok || events.data.items.length === 0 ? (
-          <p className="text-sm text-ink-secondary">
-            {events.ok
-              ? 'Nothing has been recorded against it yet.'
-              : 'The activity could not be read. Reload to try again.'}
-          </p>
+          <p className="text-sm text-ink-secondary">Nothing has been recorded against it yet.</p>
         ) : (
           <ul className="flex flex-col gap-2">
             {events.data.items.map((event) => (
