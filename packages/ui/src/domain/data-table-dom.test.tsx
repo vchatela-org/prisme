@@ -215,4 +215,67 @@ describe('DataTable keys pressed inside a cell', () => {
 
     expect(document.activeElement).toBe(cellAt(host, 1, 0));
   });
+
+  it('arrows move from a header that does not sort after a click on it', () => {
+    const host = mount(
+      <DataTable
+        columns={columns(false)}
+        rows={ROWS}
+        getRowId={(row) => row.id}
+        caption="Initiatives"
+      />,
+    );
+    // Move the grid's focus to a body cell, so that the stored position is not the header's.
+    act(() => {
+      cellAt(host, 0, 0).focus();
+    });
+    const header = host.querySelectorAll('thead th')[1]?.querySelector('span');
+    if (!header) throw new Error('no header span');
+    act(() => {
+      header.focus();
+    });
+
+    keydown(header, 'ArrowDown');
+
+    expect(document.activeElement).toBe(cellAt(host, 0, 1));
+  });
+
+  it('arrows move from where a row went when a refresh reorders the rows', () => {
+    const a: Row = { id: 'a', title: 'Passport renewed' };
+    const b: Row = { id: 'b', title: 'Draught-proofing done' };
+    const c: Row = { id: 'c', title: 'Boiler serviced' };
+    const d: Row = { id: 'd', title: 'Gutters cleared' };
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    mounted.push(() => {
+      act(() => {
+        root.unmount();
+      });
+    });
+    const table = (rows: Row[]) => (
+      <DataTable
+        columns={columns(false)}
+        rows={rows}
+        getRowId={(row) => row.id}
+        caption="Initiatives"
+      />
+    );
+    act(() => {
+      root.render(table([a, b, c, d]));
+    });
+    act(() => {
+      cellAt(host, 0, 1).focus();
+    });
+
+    // A refresh moves row A from the first place to the third.
+    act(() => {
+      root.render(table([b, c, a, d]));
+    });
+    expect(document.activeElement).toBe(cellAt(host, 2, 1));
+
+    keydown(cellAt(host, 2, 1), 'ArrowDown');
+
+    expect(document.activeElement).toBe(cellAt(host, 3, 1));
+  });
 });
