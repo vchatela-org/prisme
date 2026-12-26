@@ -12,6 +12,7 @@ import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { saveEstimates } from '@/lib/actions';
 import type { Fibonacci, Initiative } from '@/lib/contracts';
+import { settled } from '@/lib/settled';
 
 /**
  * The four estimates, editable where the initiative is.
@@ -82,7 +83,7 @@ export function EstimateEditor({ initiative, variant = 'row' }: EstimateEditorPr
     setEstimates((current) => ({ ...current, [field]: next }));
 
     startTransition(async () => {
-      const result = await saveEstimates({ id: initiative.id, [field]: next });
+      const result = await settled(saveEstimates)({ id: initiative.id, [field]: next });
       if (result.ok) {
         router.refresh();
       } else {
@@ -99,7 +100,7 @@ export function EstimateEditor({ initiative, variant = 'row' }: EstimateEditorPr
    */
   const keep = (): void => {
     startTransition(async () => {
-      const result = await saveEstimates({ id: initiative.id, ...estimates });
+      const result = await settled(saveEstimates)({ id: initiative.id, ...estimates });
       if (result.ok) router.refresh();
       else toast({ title: result.title, description: result.description, tone: 'error' });
     });

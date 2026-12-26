@@ -17,6 +17,7 @@ import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import type { SignalsLabel } from '@/lib/contracts';
 import { setSignalsLabel } from './settings-actions';
+import { settled } from '@/lib/settled';
 
 /**
  * The Signals lane label (ADR-0041): a label name and the Signals lane it puts
@@ -34,7 +35,7 @@ export function SignalsLabelForm({ setting }: { setting: SignalsLabel }) {
 
   const run = (input: Parameters<typeof setSignalsLabel>[0]): void => {
     startTransition(async () => {
-      const result = await setSignalsLabel(input);
+      const result = await settled(setSignalsLabel)(input);
       toast({
         title: result.title,
         description: result.description,

@@ -22,6 +22,7 @@ import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { promoteTakeaway, transitionInitiative } from '@/lib/actions';
 import type { Area, Fibonacci, Initiative, Takeaway } from '@/lib/contracts';
+import { settled } from '@/lib/settled';
 
 /**
  * Triage, in one action each.
@@ -44,7 +45,7 @@ export function TriageButtons({ initiative }: { initiative: Initiative }) {
 
   const move = (to: 'later' | 'next' | 'dropped', why?: string): void => {
     startTransition(async () => {
-      const result = await transitionInitiative(
+      const result = await settled(transitionInitiative)(
         why === undefined ? { id: initiative.id, to } : { id: initiative.id, to, reason: why },
       );
 
@@ -171,7 +172,7 @@ export function PromoteDialog({ takeaway, areas }: { takeaway: Takeaway; areas: 
 
   const submit = (): void => {
     startTransition(async () => {
-      const result = await promoteTakeaway({
+      const result = await settled(promoteTakeaway)({
         id: takeaway.id,
         title: title.trim(),
         areaKey,

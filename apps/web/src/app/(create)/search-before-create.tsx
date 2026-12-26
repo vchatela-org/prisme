@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import type { SearchResult } from '@/lib/contracts';
 import { matchHref, searchHeadline, similarityLabel } from '@/lib/create-view';
 import { searchBeforeCreate } from './create-actions';
+import { isUnanswered, settled } from '@/lib/settled';
 
 /**
  * *Create versus adopt is always explicit* — scope item 4, as a control.
@@ -66,10 +67,11 @@ export function SearchBeforeCreate({ title, areaNames }: SearchBeforeCreateProps
 
     let live = true;
     const timer = setTimeout(() => {
-      void searchBeforeCreate(query).then((answer) => {
+      void settled(searchBeforeCreate)(query).then((answer) => {
         // The guard is the point: a slow answer for a title that has since
         // been edited would replace the current one with a stale list.
-        if (live) setResult(answer);
+        // No answer shows no matches; the search is only a hint.
+        if (live) setResult(isUnanswered(answer) ? null : answer);
       });
     }, DEBOUNCE_MS);
 

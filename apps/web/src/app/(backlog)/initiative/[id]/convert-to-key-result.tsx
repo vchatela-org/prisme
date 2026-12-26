@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { convertToKeyResult } from '@/lib/actions';
 import { parseDecimal } from '@/lib/decimal';
+import { settled } from '@/lib/settled';
 
 interface ObjectiveChoice {
   readonly id: string;
@@ -100,7 +101,13 @@ export function ConvertToKeyResult({
 
   const convert = (): void => {
     startTransition(async () => {
-      const result = await convertToKeyResult({ id, objectiveId, statement, target: number, unit });
+      const result = await settled(convertToKeyResult)({
+        id,
+        objectiveId,
+        statement,
+        target: number,
+        unit,
+      });
       toast(
         result.ok
           ? { title: 'Converted to a key result', description: result.message, tone: 'success' }

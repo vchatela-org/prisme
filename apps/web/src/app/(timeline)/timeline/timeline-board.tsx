@@ -32,6 +32,7 @@ import {
   type TimelineRow,
 } from '@/lib/timeline-view';
 import { commitMove, previewMove } from './replan-actions';
+import { settled } from '@/lib/settled';
 
 /**
  * The Gantt.
@@ -196,7 +197,7 @@ export function TimelineBoard({ timeline, areas, projects, today }: TimelineBoar
     (initiativeId: string, newStart: string) => {
       setSelectedId(initiativeId);
       startTransition(async () => {
-        const result = await previewMove({ initiativeId, newStart });
+        const result = await settled(previewMove)({ initiativeId, newStart });
         if (!result.ok || result.preview === null) {
           setPreview(null);
           toast({ title: result.title, description: result.description, tone: 'error' });
@@ -212,7 +213,7 @@ export function TimelineBoard({ timeline, areas, projects, today }: TimelineBoar
     if (preview === null) return;
     setCommitting(true);
     startTransition(async () => {
-      const result = await commitMove({
+      const result = await settled(commitMove)({
         initiativeId: preview.move.initiativeId,
         // The date the plan settled on, not the one the pointer was let go
         // over: committing the refused day would ask for a move the preview

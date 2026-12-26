@@ -6,6 +6,7 @@ import { useState, useTransition } from 'react';
 import type { SettingsArea } from '@/lib/contracts';
 import { updateArea } from '../../settings-actions';
 import { ColourPicker } from '../colour-picker';
+import { settled } from '@/lib/settled';
 
 /**
  * Name, colour, active, and the Run lane's weekly budget.
@@ -36,7 +37,7 @@ export function AreaDetailsForm({
 
   const save = (): void => {
     startTransition(async () => {
-      const result = await updateArea({
+      const result = await settled(updateArea)({
         key: area.key,
         name,
         active,

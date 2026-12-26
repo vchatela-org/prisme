@@ -22,6 +22,7 @@ import {
 } from '@/lib/actions';
 import { ignoreEndedLabel, type IgnoreEndedOffer } from '@/lib/adoption-view';
 import type { AdoptionCandidate } from '@/lib/contracts';
+import { isUnanswered, settled } from '@/lib/settled';
 
 /**
  * The three decisions, one button each.
@@ -103,7 +104,7 @@ function LinkButton({ candidate }: { candidate: AdoptionCandidate }) {
       disabled={pending}
       onClick={() => {
         run(() =>
-          mergeCandidate({
+          settled(mergeCandidate)({
             externalKind: candidate.externalKind,
             externalId: candidate.externalId,
             prismeId: candidate.proposedId ?? '',
@@ -129,7 +130,7 @@ function AdoptButton({ candidate }: { candidate: AdoptionCandidate }) {
       disabled={pending}
       onClick={() => {
         run(() =>
-          adoptCandidate({
+          settled(adoptCandidate)({
             externalKind: candidate.externalKind,
             externalId: candidate.externalId,
           }),
@@ -203,7 +204,7 @@ function IgnoreButton({ candidate }: { candidate: AdoptionCandidate }) {
                 const trimmed = reason.trim();
                 run(
                   () =>
-                    ignoreCandidate({
+                    settled(ignoreCandidate)({
                       externalKind: candidate.externalKind,
                       externalId: candidate.externalId,
                       ...(trimmed === '' ? {} : { reason: trimmed }),
@@ -282,11 +283,16 @@ export function IgnoreEndedButton({
               disabled={pending}
               onClick={() => {
                 startTransition(async () => {
-                  const result = await ignoreEndedCandidates({
+                  const result = await settled(ignoreEndedCandidates)({
                     source: offer.source,
                     areaKey: offer.areaKey,
                     expected: { count: offer.count, digest: offer.digest },
                   });
+                  // No answer: show why and keep the dialog open, so nothing is lost.
+                  if (isUnanswered(result)) {
+                    toast({ title: result.title, description: result.description, tone: 'error' });
+                    return;
+                  }
                   setOpen(false);
                   if (result.ok) {
                     toast({ title: result.message, tone: 'success' });

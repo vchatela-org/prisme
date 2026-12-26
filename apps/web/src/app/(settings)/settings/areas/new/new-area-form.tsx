@@ -6,6 +6,7 @@ import { useState, useTransition } from 'react';
 import { AREA_KEY_PATTERN, keyFromName } from '@/lib/settings-view';
 import { createArea } from '../../settings-actions';
 import { ColourPicker } from '../colour-picker';
+import { settled } from '@/lib/settled';
 
 type Kind = 'area' | 'run' | 'signals';
 
@@ -33,7 +34,7 @@ export function NewAreaForm({
 
   const submit = (): void => {
     startTransition(async () => {
-      const result = await createArea({
+      const result = await settled(createArea)({
         key: effectiveKey,
         name,
         kind,

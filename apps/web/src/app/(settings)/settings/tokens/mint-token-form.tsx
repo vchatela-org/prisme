@@ -25,6 +25,7 @@ import {
   mintProblem,
 } from '@/lib/tokens-view';
 import { mintToken } from './token-actions';
+import { settled } from '@/lib/settled';
 
 /**
  * Mint a token: a name, the scopes it holds, and how long it lives.
@@ -60,7 +61,7 @@ export function MintTokenForm({ scopes }: { scopes: readonly TokenScope[] }) {
     const seconds = expirySeconds(expiryId);
     if (problem !== null || seconds === undefined) return;
     startTransition(async () => {
-      const result = await mintToken({
+      const result = await settled(mintToken)({
         name: name.trim(),
         scopes: [...chosen],
         expiresInSeconds: seconds,

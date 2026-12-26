@@ -35,6 +35,9 @@ in the shared package merges cleanly; an edit to someone else's screen does not.
   most — a first-run empty backlog should explain how to fill it.
 - Keyboard-first: every action reachable without a mouse, and every drag interaction has a keyboard
   equivalent.
+- A client component calls a server action as `settled(action)(...)` (`src/lib/settled.ts`): a session
+  that ended or a cut network then becomes an ordinary failure instead of an error page that loses typed
+  text; `settled-calls.test.ts` checks it.
 
 ## Explainability is a product requirement
 

@@ -16,6 +16,7 @@ import {
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { revokeAllTokens, revokeToken, type TokenResult } from './token-actions';
+import { settled } from '@/lib/settled';
 
 /**
  * Revoking, one token or every one, behind a confirmation.
@@ -92,7 +93,7 @@ export function RevokeTokenButton({ id, name }: { id: string; name: string }) {
               disabled={pending}
               onClick={() => {
                 run(
-                  () => revokeToken({ id }),
+                  () => settled(revokeToken)({ id }),
                   () => {
                     setOpen(false);
                   },
@@ -145,7 +146,7 @@ export function RevokeAllTokensButton({ live }: { live: number }) {
             onSubmit={(event) => {
               event.preventDefault();
               if (!confirmed) return;
-              run(revokeAllTokens, () => {
+              run(settled(revokeAllTokens), () => {
                 setOpen(false);
               });
             }}

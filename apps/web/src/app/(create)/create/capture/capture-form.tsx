@@ -4,6 +4,7 @@ import { Button, Card, FieldHint, Input, Label, useToast } from '@prisme/ui';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { captureThing } from '../../create-actions';
+import { settled } from '@/lib/settled';
 
 export interface AreaChoice {
   readonly key: string;
@@ -67,7 +68,7 @@ export function CaptureForm({
   const submit = (): void => {
     if (!ready) return;
     startTransition(async () => {
-      const result = await captureThing({ title: title.trim(), areaKey });
+      const result = await settled(captureThing)({ title: title.trim(), areaKey });
 
       toast({
         title: result.title,

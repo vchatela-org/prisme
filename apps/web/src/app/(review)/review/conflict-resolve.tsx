@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTransition } from 'react';
 import { resolveConflict } from '@/lib/actions';
+import { isUnanswered, settled } from '@/lib/settled';
 
 /**
  * Close a conflict by saying who was right.
@@ -23,14 +24,15 @@ export function ConflictResolve({ id, entityId }: { id: string; entityId: string
 
   const resolve = (resolution: 'prisme_wins' | 'external_wins'): void => {
     startTransition(async () => {
-      const result = await resolveConflict({ id, resolution });
+      const result = await settled(resolveConflict)({ id, resolution });
       toast(
         result.ok
           ? { title: 'Resolved', description: result.message, tone: 'success' }
           : { title: result.title, description: result.description, tone: 'error' },
       );
       if (result.ok && resolution === 'external_wins') router.push(`/initiative/${entityId}`);
-      else router.refresh();
+      // Not when no answer came: a refresh would reload the page and lose what is typed.
+      else if (!isUnanswered(result)) router.refresh();
     });
   };
 

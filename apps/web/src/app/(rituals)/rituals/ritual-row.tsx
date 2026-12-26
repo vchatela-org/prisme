@@ -7,6 +7,7 @@ import type { RecurringTasks, Ritual } from '@/lib/contracts';
 import { measuredFromLine, periodLine, stepCompletions } from '@/lib/rituals-view';
 import { recordPeriod } from './ritual-actions';
 import { RitualForm, type RitualDraft } from './ritual-form';
+import { settled } from '@/lib/settled';
 
 export function RitualRow({
   draft,
@@ -108,7 +109,7 @@ function PeriodCounter({
 
   const record = (step: 1 | -1): void => {
     startTransition(async () => {
-      const result = await recordPeriod({
+      const result = await settled(recordPeriod)({
         id,
         periodStart: period.periodStart,
         opportunities: period.opportunities,
