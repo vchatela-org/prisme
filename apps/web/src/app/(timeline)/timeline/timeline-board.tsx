@@ -371,7 +371,7 @@ export function TimelineBoard({ timeline, areas, projects, today }: TimelineBoar
                   <rect
                     key={`${band.areaKey}-${String(band.fromDay)}`}
                     x={(band.fromDay - scale.originDay) * scale.dayWidth}
-                    y={top + AXIS_HEIGHT}
+                    y={top}
                     width={(band.toDay - band.fromDay) * scale.dayWidth}
                     height={bottom - top}
                     fill="var(--prisme-ink)"

@@ -143,9 +143,6 @@ export function EstimateEditor({ initiative, variant = 'row' }: EstimateEditorPr
 
   const selects = FIELDS.map(({ field, label, hint }) => (
     <div key={field} className="flex flex-col gap-1">
-      <span aria-hidden className="text-sm font-medium text-ink">
-        {label}
-      </span>
       <FibonacciSelect
         label={label}
         value={estimates[field]}

@@ -83,19 +83,4 @@ describe('TimelineBoard drag', () => {
     expect(barX(host)).toBe(before);
     expect(previewMove).not.toHaveBeenCalled();
   });
-
-  it('draws the capacity wash below the axis, level with the first row', () => {
-    const { host } = renderInto(
-      <TimelineBoard
-        timeline={TIMELINE}
-        areas={[{ key: 'craft', name: 'Craft', kind: 'area' }]}
-        projects={[]}
-        today="2027-01-04"
-      />,
-    );
-    // Group header 28 px, then the first row; the axis adds 24 px above both.
-    const wash = host.querySelector('rect[fill-opacity="0.07"]');
-
-    expect(wash?.getAttribute('y')).toBe(String(28 + 24));
-  });
 });

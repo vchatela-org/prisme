@@ -250,18 +250,14 @@ export function PromoteDialog({ takeaway, areas }: { takeaway: Takeaway; areas: 
 
         <div className="grid gap-3 sm:grid-cols-2">
           {fields.map(({ key, label }) => (
-            <div key={key} className="flex flex-col gap-1">
-              <span aria-hidden className="text-sm font-medium text-ink">
-                {label}
-              </span>
-              <FibonacciSelect
-                label={label}
-                value={estimates[key]}
-                onValueChange={(next) => {
-                  setEstimates((current) => ({ ...current, [key]: next }));
-                }}
-              />
-            </div>
+            <FibonacciSelect
+              key={key}
+              label={label}
+              value={estimates[key]}
+              onValueChange={(next) => {
+                setEstimates((current) => ({ ...current, [key]: next }));
+              }}
+            />
           ))}
         </div>
 
