@@ -1,5 +1,5 @@
 diff --git a/dist/index.js b/dist/index.js
-index 4121e82a1cb2f46bb378995056b10ac19bb27b32..ab786299c388176111b6c165526cb2556691e272 100644
+index b6b113fb3f09d6ed727cd4f0b12e5404b09ef868..31c6f07070ed3a07f4b1f3be7ce4af6910b3e59e 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -248,18 +248,7 @@ var RadioBubbleInput = /* @__PURE__ */ React.forwardRef(
@@ -23,7 +23,7 @@ index 4121e82a1cb2f46bb378995056b10ac19bb27b32..ab786299c388176111b6c165526cb255
      );
    }, "RadioBubbleInput")
 diff --git a/dist/index.mjs b/dist/index.mjs
-index 49c81326e726daed30eae076ccedc1c615a10cd3..2d4124770818448bbd9688babd28d1f8a548b32a 100644
+index 1783f90176a3d31903caeac8da78f0b384fec77e..b3959834924ad18d77a54d04272b77e6c72ab9e2 100644
 --- a/dist/index.mjs
 +++ b/dist/index.mjs
 @@ -202,18 +202,7 @@ var RadioBubbleInput = /* @__PURE__ */ React.forwardRef(

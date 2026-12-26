@@ -1,5 +1,5 @@
 diff --git a/dist/index.js b/dist/index.js
-index 5a8fb68c8c1fc049eabb615938bcf20c2ae9f2e8..49e5a75cb99653b17602978d74b3fa5d77b728bb 100644
+index 02afcdebeefaecceb1d8d23b00b0950f5b8e5a31..516110b63ac0067f7202a2aba08ce3e26603def0 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -340,7 +340,7 @@ var SelectValue = /* @__PURE__ */ React.forwardRef(
@@ -11,7 +11,7 @@ index 5a8fb68c8c1fc049eabb615938bcf20c2ae9f2e8..49e5a75cb99653b17602978d74b3fa5d
          children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(React.Fragment, { children: showPlaceholder ? placeholder : children }, showPlaceholder ? "placeholder" : "value")
        }
      );
-@@ -1261,7 +1261,7 @@ var SelectBubbleInput = /* @__PURE__ */ React.forwardRef(
+@@ -1280,7 +1280,7 @@ var SelectBubbleInput = /* @__PURE__ */ React.forwardRef(
            }
          },
          ...props,
@@ -21,10 +21,10 @@ index 5a8fb68c8c1fc049eabb615938bcf20c2ae9f2e8..49e5a75cb99653b17602978d74b3fa5d
          defaultValue: selectValue,
          children: [
 diff --git a/dist/index.mjs b/dist/index.mjs
-index 99ae66646d3e9b2686cc959b40c44d8c37d0212d..9c829c890669bb885827c575fd708e0062b50f11 100644
+index d6d1f8c5771f356a9c49c3adadffb7e495c4eac2..b533c902aee5852c11f913e7eb054364718fb43b 100644
 --- a/dist/index.mjs
 +++ b/dist/index.mjs
-@@ -270,7 +270,7 @@ var SelectValue = /* @__PURE__ */ React.forwardRef(
+@@ -274,7 +274,7 @@ var SelectValue = /* @__PURE__ */ React.forwardRef(
          ...valueProps,
          asChild: showPlaceholder ? false : valueProps.asChild,
          ref: composedRefs,
@@ -33,7 +33,7 @@ index 99ae66646d3e9b2686cc959b40c44d8c37d0212d..9c829c890669bb885827c575fd708e00
          children: /* @__PURE__ */ jsx(React.Fragment, { children: showPlaceholder ? placeholder : children }, showPlaceholder ? "placeholder" : "value")
        }
      );
-@@ -1191,7 +1191,7 @@ var SelectBubbleInput = /* @__PURE__ */ React.forwardRef(
+@@ -1214,7 +1214,7 @@ var SelectBubbleInput = /* @__PURE__ */ React.forwardRef(
            }
          },
          ...props,
