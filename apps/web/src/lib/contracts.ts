@@ -723,6 +723,8 @@ export type AreaCompletions = z.infer<typeof areaCompletionsSchema>;
 export type AreaCompletion = AreaCompletions['completions'][number];
 
 const bucketPointSchema = z.object({ periodStart: calendarDate, value: z.number() });
+// Null where the ritual had no opportunity in the bucket: a gap, not a 0.
+const adherencePointSchema = z.object({ periodStart: calendarDate, value: z.number().nullable() });
 
 const areaSeriesSchema = z.object({
   areaKey,
@@ -757,7 +759,7 @@ export const kpiSchema = z.object({
       ritualId: id,
       name: z.string(),
       targetAdherencePct: z.number(),
-      points: z.array(bucketPointSchema),
+      points: z.array(adherencePointSchema),
     }),
   ),
   objectiveAttainment: z.array(

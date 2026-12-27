@@ -1720,6 +1720,128 @@ describeOrSkip('the API against PostgreSQL', () => {
       expect(series?.points).toEqual([{ periodStart: '2026-03-01', value: 80 }]);
     });
 
+    it('reads a week missed entirely as 0, and a week with no opportunity as a gap', async () => {
+      const app = api();
+      const [ritual] = await database.client<{ id: string }[]>`
+        insert into ritual (name, area_key, cadence, target_adherence_pct)
+        values ('An invented missed habit', 'health', 'weekly', 80)
+        returning id::text`;
+      const ritualId = (ritual as { id: string }).id;
+      // The week of 2026-03-02 had one opportunity and none was taken. The week
+      // of 2026-03-09 has no row at all: there was no opportunity to speak of.
+      await database.client`
+        insert into ritual_adherence (ritual_id, period_start, opportunities, completions)
+        values (${ritualId}::uuid, '2026-03-02', 1, 0)`;
+
+      const body = (await app.request('GET', url('/kpi?from=2026-03-02&to=2026-03-15&bucket=week')))
+        .body as {
+        ritualAdherence: {
+          ritualId: string;
+          points: { periodStart: string; value: number | null }[];
+        }[];
+      };
+
+      const series = body.ritualAdherence.find((row) => row.ritualId === ritualId);
+      expect(series?.points).toEqual([
+        { periodStart: '2026-03-02', value: 0 },
+        { periodStart: '2026-03-09', value: null },
+      ]);
+    });
+
+    it('counts the week that began before a mid-week range start', async () => {
+      const app = api();
+      const [ritual] = await database.client<{ id: string }[]>`
+        insert into ritual (name, area_key, cadence, target_adherence_pct)
+        values ('An invented habit from a mid-week start', 'health', 'weekly', 80)
+        returning id::text`;
+      const ritualId = (ritual as { id: string }).id;
+      await database.client`
+        insert into ritual_adherence (ritual_id, period_start, opportunities, completions)
+        values (${ritualId}::uuid, '2026-03-02', 1, 1)`;
+
+      // The range begins on the Wednesday, after the period's Monday.
+      const body = (await app.request('GET', url('/kpi?from=2026-03-04&to=2026-03-08&bucket=week')))
+        .body as {
+        ritualAdherence: {
+          ritualId: string;
+          points: { periodStart: string; value: number | null }[];
+        }[];
+      };
+
+      const series = body.ritualAdherence.find((row) => row.ritualId === ritualId);
+      expect(series?.points[0]).toEqual({ periodStart: '2026-03-02', value: 100 });
+    });
+
+    it('counts the weekly period that began before a mid-month range start', async () => {
+      const app = api();
+      const [ritual] = await database.client<{ id: string }[]>`
+        insert into ritual (name, area_key, cadence, target_adherence_pct)
+        values ('An invented habit from a mid-month start', 'health', 'weekly', 80)
+        returning id::text`;
+      const ritualId = (ritual as { id: string }).id;
+      // Two weeks in March: the first began on the 2nd, before the range does.
+      await database.client`
+        insert into ritual_adherence (ritual_id, period_start, opportunities, completions)
+        values (${ritualId}::uuid, '2026-03-02', 1, 1),
+               (${ritualId}::uuid, '2026-03-09', 1, 0)`;
+
+      const body = (
+        await app.request('GET', url('/kpi?from=2026-03-10&to=2026-03-31&bucket=month'))
+      ).body as {
+        ritualAdherence: {
+          ritualId: string;
+          points: { periodStart: string; value: number | null }[];
+        }[];
+      };
+
+      const series = body.ritualAdherence.find((row) => row.ritualId === ritualId);
+      expect(series?.points).toEqual([{ periodStart: '2026-03-01', value: 50 }]);
+    });
+
+    it('reads a steady 600 minutes a week as 10 hours in every month, whatever its Mondays', async () => {
+      const app = api();
+      // Thirteen Mondays from January to March 2026: four in January, four in
+      // February and five in March. Each week is ten hours of upkeep.
+      await database.client`
+        insert into capacity_week
+          (week_start, area_key, completions, minutes,
+           minutes_recorded, minutes_declared, minutes_default)
+        select (date '2026-01-05' + 7 * week)::date, 'run', 1, 600, 600, 0, 0
+        from generate_series(0, 12) as week`;
+      await database.client`
+        insert into backfill_cursor (id, covered_from, covered_through)
+        values ('singleton', '2026-01-05T00:00:00Z', '2026-03-31T00:00:00Z')`;
+
+      const body = (
+        await app.request('GET', url('/kpi?from=2026-01-01&to=2026-03-31&bucket=month'))
+      ).body as { runHours: { points: { periodStart: string; value: number }[] } };
+
+      expect(body.runHours.points).toEqual([
+        { periodStart: '2026-01-01', value: 10 },
+        { periodStart: '2026-02-01', value: 10 },
+        { periodStart: '2026-03-01', value: 10 },
+      ]);
+    });
+
+    it('lists an objective of an older year, even behind two hundred newer ones', async () => {
+      const app = api();
+      await database.client`
+        insert into objective (title, type, period, area_key, status)
+        select 'Invented objective ' || n, 'annual', '2026', 'health', 'active'
+        from generate_series(1, 200) as n`;
+      await database.client`
+        insert into objective (title, type, period, area_key, status)
+        values ('An invented goal from an older year', 'annual', '2024', 'health', 'active')`;
+
+      const body = (
+        await app.request('GET', url('/kpi?from=2024-01-01&to=2024-12-31&bucket=month'))
+      ).body as { objectiveAttainment: { title: string }[] };
+
+      expect(body.objectiveAttainment.map((row) => row.title)).toEqual([
+        'An invented goal from an older year',
+      ]);
+    });
+
     it('reports the anchor subtree when the range has no materialised weeks', async () => {
       const app = api();
       const body = (await app.request('GET', url('/kpi?from=2026-09-01&to=2026-09-30&bucket=week')))
