@@ -221,7 +221,7 @@ describe('a property prisme will not interpret', () => {
 
   it('matches a dashed page id to a ritual that stores it without dashes', async () => {
     // Built, not written out: a literal dashed id is what the privacy scan reads as a page id.
-    const dashed = ['8', '4', '4', '4', '12'].map((n) => '0'.repeat(n - 1) + '1').join('-');
+    const dashed = [8, 4, 4, 4, 12].map((n) => '0'.repeat(n - 1) + '1').join('-');
     const result = await declaredMinutesFromProcesses(
       [ritual({ externalPageId: dashed.replaceAll('-', '') })],
       {
