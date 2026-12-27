@@ -29,6 +29,7 @@ interface Recorded {
   readonly candidates: Candidate[];
   readonly scannedAt: Date[];
   readonly takeaways: (readonly TakeawaySeen[])[];
+  readonly unreadRoles: (readonly RoleKey[])[];
 }
 
 function storeOf(
@@ -42,7 +43,7 @@ function storeOf(
     areaPages?: readonly AreaPage[];
   } = {},
 ): { store: AdoptionStore; recorded: Recorded } {
-  const recorded: Recorded = { candidates: [], scannedAt: [], takeaways: [] };
+  const recorded: Recorded = { candidates: [], scannedAt: [], takeaways: [], unreadRoles: [] };
   const store: AdoptionStore = {
     loadTargets: () => Promise.resolve(overrides.targets ?? []),
     loadObjectives: () => Promise.resolve(overrides.objectives ?? []),
@@ -57,9 +58,10 @@ function storeOf(
       }),
     loadDateProperties: () => Promise.resolve(overrides.dateProperties ?? new Map()),
     loadAreaProperties: () => Promise.resolve(overrides.areaProperties ?? new Map()),
-    replaceCandidates: (candidates, scannedAt) => {
+    replaceCandidates: (candidates, scannedAt, unreadRoles) => {
       recorded.candidates.push(...candidates);
       recorded.scannedAt.push(scannedAt);
+      recorded.unreadRoles.push(unreadRoles);
       return Promise.resolve();
     },
     mirrorTakeaways: (takeaways) => {
@@ -280,6 +282,43 @@ describe('the adoption pass', () => {
     // And the message never reaches the plan, whichever failure it was.
     expect(unbound.report).not.toContain('the message names the role binding');
     expect(denied.report).not.toContain('the message names the role binding');
+  });
+
+  it('keeps the candidates of a store that failed to answer, and not those of an unbound one', async () => {
+    // A refused read says nothing about the store's pages, so its rows must
+    // survive the scan. An unbound store was never asked, and its rows go.
+    const docClient: DocToolClient = {
+      queryByRole: (role: RoleKey) =>
+        Promise.reject(
+          role === 'processes_db'
+            ? new ConnectorError('unbound_role', 'no binding for role processes_db', {
+                tool: 'doc',
+                operation: 'resolve role key',
+              })
+            : new ConnectorError('unavailable', 'the store did not answer', {
+                tool: 'doc',
+                operation: 'query store',
+              }),
+        ),
+      fetchPage: () => Promise.reject(new Error('not used')),
+      createPage: () => Promise.reject(new Error('not used')),
+      describe: () => Promise.reject(new Error('not used')),
+      listTemplates: () => Promise.reject(new Error('not used')),
+      setEntryDate: () => Promise.reject(new Error('not used')),
+    };
+    const { store, recorded } = storeOf();
+    await adopt({
+      store,
+      taskClient: taskClientOf(),
+      docClient,
+      now: () => NOW,
+      persist: true,
+    });
+
+    const listed = recorded.unreadRoles[0] ?? [];
+    expect(listed).toContain('takeaways_db');
+    expect(listed).toContain('objectives_db');
+    expect(listed).not.toContain('processes_db');
   });
 
   it('reads the document stores that are bound, and never the write-only one', async () => {

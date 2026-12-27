@@ -167,6 +167,64 @@ describe('rule 4 — fuzzy, with the score visible', () => {
   });
 });
 
+describe('a ritual takes only the links it still lacks', () => {
+  const AS_RITUAL: Classification = { kind: 'ritual', reason: 'test' };
+
+  it('is not proposed for a task when it takes only a page', () => {
+    const proposal = resolveAgainst(
+      objectOf({ kind: 'task', title: 'Weekly review' }),
+      [targetOf({ prismeId: 'r-1', kind: 'ritual', title: 'Weekly review', accepts: ['page'] })],
+      AS_RITUAL,
+    );
+    expect(proposal).toBeUndefined();
+  });
+
+  it('is proposed for a page when it takes one', () => {
+    const proposal = resolveAgainst(
+      objectOf({ kind: 'page', title: 'Weekly review' }),
+      [targetOf({ prismeId: 'r-1', kind: 'ritual', title: 'Weekly review', accepts: ['page'] })],
+      AS_RITUAL,
+    );
+    expect(proposal).toMatchObject({ rule: 'exact_title', prismeId: 'r-1' });
+  });
+
+  it('is not the answer of rule 1 for a kind it does not take', () => {
+    // A mapping the workspace carried, to a ritual that already has its page:
+    // it must not be applied as certain for a page it cannot take.
+    const proposal = resolveAgainst(
+      objectOf({ kind: 'page', title: 'Something else', mappedPrismeId: 'r-1' }),
+      [targetOf({ prismeId: 'r-1', kind: 'ritual', title: 'Weekly review', accepts: ['task'] })],
+      AS_RITUAL,
+    );
+    expect(proposal?.rule).not.toBe('existing_mapping');
+  });
+});
+
+describe('a title with no letter or digit is not a title to match on', () => {
+  it('does not match two different emoji-only titles on the normalised form', () => {
+    const proposal = resolveAgainst(objectOf({ title: '🎯' }), [
+      targetOf({ prismeId: 'i-1', title: '✨' }),
+    ]);
+    expect(proposal).toBeUndefined();
+  });
+
+  it('still matches the same emoji-only title exactly (rule 2 is unchanged)', () => {
+    const proposal = resolveAgainst(objectOf({ title: '🎯' }), [
+      targetOf({ prismeId: 'i-1', title: '🎯' }),
+    ]);
+    expect(proposal).toMatchObject({ rule: 'exact_title', prismeId: 'i-1' });
+  });
+});
+
+describe('Roman numerals of two letters or more are numbers', () => {
+  it('does not propose Volume II for Volume III', () => {
+    const proposal = resolveAgainst(objectOf({ title: 'Volume III' }), [
+      targetOf({ prismeId: 'i-1', title: 'Volume II' }),
+    ]);
+    expect(proposal).toBeUndefined();
+  });
+});
+
 describe('rule 5 — the manual remainder', () => {
   it('is what nothing else resolved', () => {
     expect(resolveAgainst(objectOf({ title: 'Book the dentist' }), [targetOf()])).toBeUndefined();

@@ -167,8 +167,15 @@ function beyond(from: readonly string[], other: readonly string[]): readonly str
   return extra;
 }
 
+/**
+ * Roman numerals of two letters or more are numbers too: `ii` and `iii` are
+ * volumes two and three, and the word-level test would otherwise let them agree.
+ * A single letter is left out, because `i`, `v` and `x` are also words or labels.
+ */
+const ROMAN_NUMERAL = /^[ivx]{2,}$/u;
+
 function sortedDigitTokens(all: readonly string[]): readonly string[] {
-  return all.filter((token) => HAS_DIGIT.test(token)).sort();
+  return all.filter((token) => HAS_DIGIT.test(token) || ROMAN_NUMERAL.test(token)).sort();
 }
 
 /**

@@ -134,6 +134,14 @@ describe('word-level agreement', () => {
   });
 });
 
+describe('word-level agreement, numbers', () => {
+  it('treats two Roman numerals of two letters or more as different numbers', () => {
+    expect(titlesAgree('Volume II', 'Volume III')).toBe(false);
+    expect(titlesAgree('Volume XII', 'Volume XIII')).toBe(false);
+    expect(titlesAgree('Volume III', 'Volume III')).toBe(true);
+  });
+});
+
 describe('the threshold', () => {
   it('is met by a title that differs only in punctuation or inflection', () => {
     expect(
