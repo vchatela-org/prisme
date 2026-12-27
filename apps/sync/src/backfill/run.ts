@@ -282,17 +282,17 @@ export async function materialise(options: MaterialiseOptions): Promise<Material
     stored.filter((completion) => completion.completedAt >= weeksFrom),
     context,
   );
-  // The earlier completions only complete the first period for adherence; the
-  // weeks and the capacity rows are written from the range alone.
-  const earlier = attribute(
-    stored.filter((completion) => completion.completedAt < weeksFrom),
-    context,
-  );
-
   const weeks = weeklyCapacity(attribution.attributed);
+  // Adherence is counted by task, before any area lookup: a ritual whose task
+  // sits in a project with no area mapping was still done, and an area gap must
+  // not read as a missed habit. The earlier completions count too, because they
+  // complete the first period.
   const adherence = reconstructAdherence(
     rituals,
-    [...earlier.attributed, ...attribution.attributed],
+    stored.flatMap((completion) => {
+      const ritualId = ritualByTask.get(completion.externalTaskId);
+      return ritualId === undefined ? [] : [{ ritualId, completedAt: completion.completedAt }];
+    }),
     covered,
   );
 

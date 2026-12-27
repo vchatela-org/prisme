@@ -108,6 +108,9 @@ export interface OpsService {
     input: {
       checklist?: Readonly<Record<string, boolean>> | undefined;
       decisions?: readonly string[] | undefined;
+      /** Internal only (the MCP write): never reachable over HTTP, whose body is strict. */
+      appendDecision?: string | undefined;
+      mergeChecklist?: Readonly<Record<string, boolean>> | undefined;
       externalPageId?: string | null | undefined;
       complete?: boolean | undefined;
     },
@@ -243,6 +246,8 @@ export function createOpsService(
       const updated = await store.ops.updateReview(id, {
         checklist: input.checklist,
         decisions: input.decisions,
+        appendDecision: input.appendDecision,
+        mergeChecklist: input.mergeChecklist,
         externalPageId: input.externalPageId,
         ...(completedAt === undefined ? {} : { completedAt }),
         ...(capacitySnapshot === undefined ? {} : { capacitySnapshot }),

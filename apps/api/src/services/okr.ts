@@ -96,7 +96,22 @@ export interface ObjectiveService {
   measurements(keyResultId: string): Promise<{ keyResultId: string; items: MeasurementDtoShape[] }>;
 }
 
+/** The refusal for a link across areas, the same text whichever write makes it. */
+const CROSS_AREA_MESSAGE =
+  'the initiative is in another area than the objective this key result measures; work serves the objectives of its own area';
+
 export function createObjectiveService(store: ApiStore): ObjectiveService {
+  /**
+   * An initiative may serve only the key results of its own area's objectives.
+   * The one rule behind every way a link is written, so the check and its
+   * message cannot drift between them. A missing initiative is not found.
+   */
+  async function assertServesArea(initiativeId: string, areaKey: string): Promise<void> {
+    const initiative = await store.initiatives.get(initiativeId);
+    if (initiative === undefined) throw notFound('initiative', initiativeId);
+    if (initiative.areaKey !== areaKey) throw new ApiError('conflict', CROSS_AREA_MESSAGE);
+  }
+
   async function objectiveOrThrow(id: string): Promise<ObjectiveDtoShape> {
     const record = await store.okr.getObjective(id);
     if (record === undefined) throw notFound('objective', id);
@@ -200,8 +215,7 @@ export function createObjectiveService(store: ApiStore): ObjectiveService {
       // An initiative named twice serves the key result once.
       const servedBy = [...new Set(input.servedBy)];
       for (const initiativeId of servedBy) {
-        const initiative = await store.initiatives.get(initiativeId);
-        if (initiative === undefined) throw notFound('initiative', initiativeId);
+        await assertServesArea(initiativeId, objective.areaKey);
       }
 
       const created = await store.okr.createKeyResult(objectiveId, { ...input, servedBy });
@@ -210,9 +224,18 @@ export function createObjectiveService(store: ApiStore): ObjectiveService {
 
     async updateKeyResult(id, input): Promise<KeyResultDtoShape> {
       const servedBy = input.servedBy === undefined ? undefined : [...new Set(input.servedBy)];
-      for (const initiativeId of servedBy ?? []) {
-        const initiative = await store.initiatives.get(initiativeId);
-        if (initiative === undefined) throw notFound('initiative', initiativeId);
+      if (servedBy !== undefined) {
+        const current = await store.okr.getKeyResult(id);
+        if (current === undefined) throw notFound('key result', id);
+        const objective = await store.okr.getObjective(current.objectiveId);
+        if (objective === undefined) throw notFound('objective', current.objectiveId);
+        // A link already stored was accepted when it was made, so it stays
+        // editable; only the initiatives this update newly adds are checked.
+        const stored = new Set(current.servedBy);
+        for (const initiativeId of servedBy) {
+          if (stored.has(initiativeId)) continue;
+          await assertServesArea(initiativeId, objective.areaKey);
+        }
       }
       const updated = await store.okr.updateKeyResult(id, { ...input, servedBy });
       if (updated === undefined) throw notFound('key result', id);
@@ -224,15 +247,7 @@ export function createObjectiveService(store: ApiStore): ObjectiveService {
       if (keyResult === undefined) throw notFound('key result', keyResultId);
       const objective = await store.okr.getObjective(keyResult.objectiveId);
       if (objective === undefined) throw notFound('objective', keyResult.objectiveId);
-      const initiative = await store.initiatives.get(initiativeId);
-      if (initiative === undefined) throw notFound('initiative', initiativeId);
-
-      if (initiative.areaKey !== objective.areaKey) {
-        throw new ApiError(
-          'conflict',
-          'the initiative is in another area than the objective this key result measures; work serves the objectives of its own area',
-        );
-      }
+      await assertServesArea(initiativeId, objective.areaKey);
 
       const added = await store.okr.addServedBy(keyResultId, initiativeId);
       if (!added) throw notFound('key result', keyResultId);

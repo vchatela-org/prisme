@@ -684,17 +684,9 @@ export function createWorkService(
       // one would put a status change in the log that never happened.
       if (record.status === to) return getOne(id, now);
 
-      await store.initiatives.setStatus(id, to, reason, now);
-      await store.ops.appendEvent({
-        kind: 'status_changed',
-        entityKind: 'initiative',
-        entityId: id,
-        field: 'status',
-        before: record.status,
-        after: to,
-        actor: identity.kind,
-        occurredAt: now,
-      });
+      // The store writes the change and its event together, and leaves both out
+      // when the status is already `to` by the time it holds the row.
+      await store.initiatives.setStatus(id, to, reason, now, identity.kind);
 
       const snapshot = await ranking(now);
       return dtoOf(snapshot, id);

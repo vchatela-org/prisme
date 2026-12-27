@@ -84,6 +84,22 @@ function bucketStart(instant: Date, bucket: 'week' | 'month'): Date {
   return bucket === 'week' ? startOfWeek(instant) : startOfMonth(instant);
 }
 
+/**
+ * Every objective, page by page. The list is ordered (period, then created,
+ * then id), so a page that comes back short is the last one. `total` is not
+ * trusted: a KPI over an older year must see objectives the newest 200 push out.
+ */
+const OBJECTIVE_PAGE = 200;
+
+async function listAllObjectives(store: ApiStore) {
+  const items: Awaited<ReturnType<ApiStore['okr']['listObjectives']>>['items'][number][] = [];
+  for (let offset = 0; ; offset += OBJECTIVE_PAGE) {
+    const page = await store.okr.listObjectives({}, { limit: OBJECTIVE_PAGE, offset });
+    items.push(...page.items);
+    if (page.items.length < OBJECTIVE_PAGE) return items;
+  }
+}
+
 /** Every bucket between two dates, so a gap reads as zero rather than as absence. */
 function bucketsBetween(from: Date, to: Date, bucket: 'week' | 'month'): readonly Date[] {
   const buckets: Date[] = [];
@@ -302,7 +318,7 @@ export function createMeasureService(store: ApiStore, config: MeasureConfig): Me
         store.areas.list(),
         store.capacity.coverage(),
         store.lanes.rituals(),
-        store.okr.listObjectives({}, { limit: 200, offset: 0 }),
+        listAllObjectives(store),
       ]);
 
       const buckets = bucketsBetween(fromAt, toAt, bucket);
@@ -338,6 +354,19 @@ export function createMeasureService(store: ApiStore, config: MeasureConfig): Me
             );
 
       const observedSource: ObservedSource = weeks.length > 0 ? 'capacity_week' : 'task_mirror';
+
+      // The Mondays in each bucket, counted from the first Monday of the range
+      // to the last instant of it, inclusive: a week is in the bucket its Monday
+      // falls in, the same rule the weeks themselves are bucketed by.
+      const mondaysInBucket = zeroes();
+      for (
+        let monday = bucketStart(fromAt, 'week');
+        monday.getTime() <= toAt.getTime();
+        monday = new Date(monday.getTime() + 7 * MS_PER_DAY)
+      ) {
+        const index = indexByLabel.get(dayText(bucketStart(monday, bucket)));
+        if (index !== undefined) mondaysInBucket[index] = (mondaysInBucket[index] ?? 0) + 1;
+      }
 
       if (observedSource === 'capacity_week') {
         for (const week of weeks) {
@@ -383,7 +412,15 @@ export function createMeasureService(store: ApiStore, config: MeasureConfig): Me
       const runArea = areaRecords.find((record) => record.kind === 'run');
       const runMinutes =
         runArea === undefined ? zeroes() : (minutesByArea.get(runArea.key) ?? zeroes());
-      const weeksPerBucket = bucket === 'week' ? 1 : 52 / 12;
+      // How many weeks a bucket holds, to turn its minutes into hours a week. A
+      // month is whole weeks by their Monday, so it holds four or five of them,
+      // and 52/12 reads a steady ten hours a week as 11.5 or 9.2 (a 4- or 5-week
+      // month). The task mirror has no weeks to count, so it keeps the average.
+      const weeksPerBucket = labels.map((_, index) => {
+        if (bucket === 'week') return 1;
+        if (observedSource !== 'capacity_week') return 52 / 12;
+        return mondaysInBucket[index] ?? 0;
+      });
 
       const signalsAreas = areaRecords.filter((record) => record.kind === 'signals');
       const signals = zeroes();
@@ -394,16 +431,19 @@ export function createMeasureService(store: ApiStore, config: MeasureConfig): Me
         });
       }
 
+      // From the start of the first bucket, not from `from`: a period that began
+      // before `from` still counts in the bucket it falls in, and starting at
+      // `from` would cut it off and read the bucket as zero.
       const adherence = await store.lanes.adherence(
         rituals.map((ritual) => ritual.id),
-        from,
+        dayText(bucketStart(fromAt, bucket)),
         to,
       );
 
       // Only what was under way in the window is measured in it (ADR-0035): an
       // objective whose period does not overlap it — next year's above all — and
       // a draft, which never started, have no attainment to report here.
-      const measured = objectives.items.filter((objective) =>
+      const measured = objectives.filter((objective) =>
         objectiveCountsIn(
           {
             type: objective.type,
@@ -433,7 +473,12 @@ export function createMeasureService(store: ApiStore, config: MeasureConfig): Me
         })),
         runHours: {
           budgetHoursPerWeek: runArea?.runBudgetHoursPerWeek ?? null,
-          points: points(runMinutes.map((minutes) => minutes / 60 / weeksPerBucket)),
+          points: points(
+            runMinutes.map((minutes, index) => {
+              const weekCount = weeksPerBucket[index] ?? 0;
+              return weekCount === 0 ? 0 : minutes / 60 / weekCount;
+            }),
+          ),
         },
         signalsVolume: points(signals),
         ritualAdherence: rituals.map((ritual) => {
@@ -450,15 +495,21 @@ export function createMeasureService(store: ApiStore, config: MeasureConfig): Me
             completed[index] = (completed[index] ?? 0) + entry.completions;
             possible[index] = (possible[index] ?? 0) + entry.opportunities;
           }
+          // A period with no opportunity is no reading, so it is null and the
+          // chart draws a gap. A period with opportunities and no completion is
+          // a real 0: the habit was missed.
           const values = completed.map((count, index) => {
             const total = possible[index] ?? 0;
-            return total === 0 ? 0 : (count / total) * 100;
+            return total === 0 ? null : (count / total) * 100;
           });
           return {
             ritualId: ritual.id,
             name: ritual.name,
             targetAdherencePct: ritual.targetAdherencePct,
-            points: points(values),
+            points: labels.map((periodStart, index) => ({
+              periodStart,
+              value: values[index] ?? null,
+            })),
           };
         }),
         objectiveAttainment: measured.map((objective) => {

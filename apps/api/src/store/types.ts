@@ -741,7 +741,19 @@ export interface ApiStore {
     get(id: string): Promise<InitiativeRecord | undefined>;
     create(input: CreateInitiativeInput): Promise<InitiativeRecord>;
     update(id: string, input: UpdateInitiativeInput): Promise<InitiativeRecord | undefined>;
-    setStatus(id: string, to: string, reason: string | undefined, at: Date): Promise<void>;
+    /**
+     * Move an initiative to a status and record the change, in one transaction.
+     * A missing initiative, or one already at `to`, is left alone and writes no
+     * event: the row is locked first, so two requests racing to the same status
+     * record one change, and the second one's `before` is never a stale status.
+     */
+    setStatus(
+      id: string,
+      to: string,
+      reason: string | undefined,
+      at: Date,
+      actor: 'human' | 'agent',
+    ): Promise<void>;
     replaceDependencies(id: string, dependsOn: readonly string[]): Promise<void>;
     /**
      * Make an unsorted task in the task tool's Inbox an initiative of an area
@@ -1049,11 +1061,20 @@ export interface ApiStore {
     /** When the most recent review session of any cadence was closed; `undefined` if none ever was. */
     lastClosedReviewAt(): Promise<Date | undefined>;
     openReview(cadence: string, startedAt: Date): Promise<ReviewRecord>;
+    /**
+     * Change a session. `decisions` and `checklist` replace what is stored; the
+     * two `append`/`merge` inputs change it in place, in the one statement, so
+     * two writers cannot each read the list and lose the other's entry.
+     */
     updateReview(
       id: string,
       input: {
         checklist?: Readonly<Record<string, boolean>> | undefined;
         decisions?: readonly string[] | undefined;
+        /** One decision added to the end of the stored list. */
+        appendDecision?: string | undefined;
+        /** Steps set to a value, every other stored step left as it is. */
+        mergeChecklist?: Readonly<Record<string, boolean>> | undefined;
         externalPageId?: string | null | undefined;
         completedAt?: Date | undefined;
         capacitySnapshot?: Readonly<Record<string, number>> | undefined;

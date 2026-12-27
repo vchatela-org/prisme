@@ -390,7 +390,7 @@ export default async function KpiPage({
               label: ritual.name,
               // A period with no opportunity is a gap, not a zero: missing
               // every chance and never having one are different facts.
-              values: ritual.points.map((point) => (point.value === 0 ? null : point.value)),
+              values: ritual.points.map((point) => point.value),
             }))}
             formatAs={{ kind: 'percent' }}
             footnote="A period in which a ritual had no opportunity is drawn as a gap rather than as zero adherence."

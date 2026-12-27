@@ -105,7 +105,7 @@ function periodStartFor(cadence: RitualRecord['cadence'], instant: Date): string
  */
 export function reconstructAdherence(
   rituals: readonly RitualRecord[],
-  completions: readonly AttributedCompletion[],
+  completions: readonly Pick<AttributedCompletion, 'ritualId' | 'completedAt'>[],
   range: AdherenceRange,
 ): readonly AdherencePeriod[] {
   const byRitual = new Map<string, Map<string, number>>();

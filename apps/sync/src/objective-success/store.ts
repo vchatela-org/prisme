@@ -20,9 +20,14 @@ export function createObjectiveSuccessStore(client: Sql): ObjectiveSuccessStore 
         from role_binding where role = 'objectives_db'`;
       const row = rows[0];
       if (row === undefined || row.success_property === null) return undefined;
-      const listed = parseNumberProperties(row.number_properties);
+      // A null list means no check has stored one yet, which is not the same as
+      // a check that did not list the property (`unknown`).
       const format =
-        listed.find((property) => property.name === row.success_property)?.format ?? 'unknown';
+        row.number_properties === null
+          ? undefined
+          : (parseNumberProperties(row.number_properties).find(
+              (property) => property.name === row.success_property,
+            )?.format ?? 'unknown');
       return { property: row.success_property, format };
     },
 

@@ -808,6 +808,68 @@ describeOrSkip('the API against PostgreSQL', () => {
     });
   });
 
+  describe('a status change and its event', () => {
+    it('records one change when two requests move an initiative to the same status at once', async () => {
+      const app = api();
+      const id = fixtureId('init-007');
+
+      const [first, second] = await Promise.all([
+        app.request('POST', url(`/initiatives/${id}/status`), { to: 'now' }),
+        app.request('POST', url(`/initiatives/${id}/status`), { to: 'now' }),
+      ]);
+      expect(first.status).toBe(200);
+      expect(second.status).toBe(200);
+
+      const counted = await database.client<{ count: number }[]>`
+        select count(*)::int as count from event_log
+        where entity_id = ${id} and kind = 'status_changed'`;
+      expect(counted[0]?.count).toBe(1);
+
+      // The one recorded change is from the status the fixture holds, not from
+      // a status a racing request had already moved it to.
+      const [event] = await database.client<{ before: unknown; after: unknown }[]>`
+        select before, after from event_log
+        where entity_id = ${id} and kind = 'status_changed'`;
+      expect(event).toEqual({ before: 'next', after: 'now' });
+    });
+
+    it('leaves the status as it was when its event is refused, and the retry records the change', async () => {
+      const id = fixtureId('init-007');
+      const eventsRefused = async (): Promise<void> => {
+        await database.client`
+          create or replace function refuse_status_event() returns trigger
+          language plpgsql as $$ begin raise exception 'event refused'; end $$`;
+        await database.client`
+          create trigger refuse_status_event before insert on event_log
+          for each row execute function refuse_status_event()`;
+      };
+      const eventsAccepted = async (): Promise<void> => {
+        await database.client`drop trigger if exists refuse_status_event on event_log`;
+        await database.client`drop function if exists refuse_status_event()`;
+      };
+      await eventsRefused();
+      try {
+        const failed = await api().request('POST', url(`/initiatives/${id}/status`), { to: 'now' });
+        expect(failed.status).toBe(500);
+
+        const [held] = await database.client<{ status: string }[]>`
+          select status from initiative where id = ${id}::uuid`;
+        expect(held?.status).toBe('next');
+      } finally {
+        await eventsAccepted();
+      }
+
+      // The retry finds the status still `next`, so it must write the event now.
+      const retried = await api().request('POST', url(`/initiatives/${id}/status`), { to: 'now' });
+      expect(retried.status).toBe(200);
+
+      const events = await database.client<{ before: unknown; after: unknown }[]>`
+        select before, after from event_log
+        where entity_id = ${id} and kind = 'status_changed'`;
+      expect(events).toEqual([{ before: 'next', after: 'now' }]);
+    });
+  });
+
   describe('finishing again', () => {
     it('dates a second finish to the day it happened, not the first', async () => {
       const initiative = fixtureId('init-008');
@@ -1658,6 +1720,128 @@ describeOrSkip('the API against PostgreSQL', () => {
       expect(series?.points).toEqual([{ periodStart: '2026-03-01', value: 80 }]);
     });
 
+    it('reads a week missed entirely as 0, and a week with no opportunity as a gap', async () => {
+      const app = api();
+      const [ritual] = await database.client<{ id: string }[]>`
+        insert into ritual (name, area_key, cadence, target_adherence_pct)
+        values ('An invented missed habit', 'health', 'weekly', 80)
+        returning id::text`;
+      const ritualId = (ritual as { id: string }).id;
+      // The week of 2026-03-02 had one opportunity and none was taken. The week
+      // of 2026-03-09 has no row at all: there was no opportunity to speak of.
+      await database.client`
+        insert into ritual_adherence (ritual_id, period_start, opportunities, completions)
+        values (${ritualId}::uuid, '2026-03-02', 1, 0)`;
+
+      const body = (await app.request('GET', url('/kpi?from=2026-03-02&to=2026-03-15&bucket=week')))
+        .body as {
+        ritualAdherence: {
+          ritualId: string;
+          points: { periodStart: string; value: number | null }[];
+        }[];
+      };
+
+      const series = body.ritualAdherence.find((row) => row.ritualId === ritualId);
+      expect(series?.points).toEqual([
+        { periodStart: '2026-03-02', value: 0 },
+        { periodStart: '2026-03-09', value: null },
+      ]);
+    });
+
+    it('counts the week that began before a mid-week range start', async () => {
+      const app = api();
+      const [ritual] = await database.client<{ id: string }[]>`
+        insert into ritual (name, area_key, cadence, target_adherence_pct)
+        values ('An invented habit from a mid-week start', 'health', 'weekly', 80)
+        returning id::text`;
+      const ritualId = (ritual as { id: string }).id;
+      await database.client`
+        insert into ritual_adherence (ritual_id, period_start, opportunities, completions)
+        values (${ritualId}::uuid, '2026-03-02', 1, 1)`;
+
+      // The range begins on the Wednesday, after the period's Monday.
+      const body = (await app.request('GET', url('/kpi?from=2026-03-04&to=2026-03-08&bucket=week')))
+        .body as {
+        ritualAdherence: {
+          ritualId: string;
+          points: { periodStart: string; value: number | null }[];
+        }[];
+      };
+
+      const series = body.ritualAdherence.find((row) => row.ritualId === ritualId);
+      expect(series?.points[0]).toEqual({ periodStart: '2026-03-02', value: 100 });
+    });
+
+    it('counts the weekly period that began before a mid-month range start', async () => {
+      const app = api();
+      const [ritual] = await database.client<{ id: string }[]>`
+        insert into ritual (name, area_key, cadence, target_adherence_pct)
+        values ('An invented habit from a mid-month start', 'health', 'weekly', 80)
+        returning id::text`;
+      const ritualId = (ritual as { id: string }).id;
+      // Two weeks in March: the first began on the 2nd, before the range does.
+      await database.client`
+        insert into ritual_adherence (ritual_id, period_start, opportunities, completions)
+        values (${ritualId}::uuid, '2026-03-02', 1, 1),
+               (${ritualId}::uuid, '2026-03-09', 1, 0)`;
+
+      const body = (
+        await app.request('GET', url('/kpi?from=2026-03-10&to=2026-03-31&bucket=month'))
+      ).body as {
+        ritualAdherence: {
+          ritualId: string;
+          points: { periodStart: string; value: number | null }[];
+        }[];
+      };
+
+      const series = body.ritualAdherence.find((row) => row.ritualId === ritualId);
+      expect(series?.points).toEqual([{ periodStart: '2026-03-01', value: 50 }]);
+    });
+
+    it('reads a steady 600 minutes a week as 10 hours in every month, whatever its Mondays', async () => {
+      const app = api();
+      // Thirteen Mondays from January to March 2026: four in January, four in
+      // February and five in March. Each week is ten hours of upkeep.
+      await database.client`
+        insert into capacity_week
+          (week_start, area_key, completions, minutes,
+           minutes_recorded, minutes_declared, minutes_default)
+        select (date '2026-01-05' + 7 * week)::date, 'run', 1, 600, 600, 0, 0
+        from generate_series(0, 12) as week`;
+      await database.client`
+        insert into backfill_cursor (id, covered_from, covered_through)
+        values ('singleton', '2026-01-05T00:00:00Z', '2026-03-31T00:00:00Z')`;
+
+      const body = (
+        await app.request('GET', url('/kpi?from=2026-01-01&to=2026-03-31&bucket=month'))
+      ).body as { runHours: { points: { periodStart: string; value: number }[] } };
+
+      expect(body.runHours.points).toEqual([
+        { periodStart: '2026-01-01', value: 10 },
+        { periodStart: '2026-02-01', value: 10 },
+        { periodStart: '2026-03-01', value: 10 },
+      ]);
+    });
+
+    it('lists an objective of an older year, even behind two hundred newer ones', async () => {
+      const app = api();
+      await database.client`
+        insert into objective (title, type, period, area_key, status)
+        select 'Invented objective ' || n, 'annual', '2026', 'health', 'active'
+        from generate_series(1, 200) as n`;
+      await database.client`
+        insert into objective (title, type, period, area_key, status)
+        values ('An invented goal from an older year', 'annual', '2024', 'health', 'active')`;
+
+      const body = (
+        await app.request('GET', url('/kpi?from=2024-01-01&to=2024-12-31&bucket=month'))
+      ).body as { objectiveAttainment: { title: string }[] };
+
+      expect(body.objectiveAttainment.map((row) => row.title)).toEqual([
+        'An invented goal from an older year',
+      ]);
+    });
+
     it('reports the anchor subtree when the range has no materialised weeks', async () => {
       const app = api();
       const body = (await app.request('GET', url('/kpi?from=2026-09-01&to=2026-09-30&bucket=week')))
@@ -1893,6 +2077,83 @@ describeOrSkip('the API against PostgreSQL', () => {
         { initiativeId: fresh },
       );
       expect(missing.status).toBe(404);
+    });
+
+    it('refuses an initiative of another area on create and on a new link, and keeps a link that already stands', async () => {
+      const app = api();
+      const objective = (
+        await app.request('POST', url('/objectives'), {
+          title: 'Served only from its own area',
+          type: 'annual',
+          period: '2026',
+          areaKey: 'health',
+        })
+      ).body as { id: string };
+      const create = async (title: string, areaKey: string) =>
+        (
+          (
+            await app.request('POST', url('/initiatives'), {
+              title,
+              areaKey,
+              value: 3,
+              timeCriticality: 3,
+              risk: 3,
+              size: 3,
+            })
+          ).body as { id: string }
+        ).id;
+      const elsewhere = await create('Invented work in another area', 'craft');
+      const inArea = await create('Invented work in the same area', 'health');
+      const keyResultCount = async () =>
+        (
+          await database.client<{ count: number }[]>`
+            select count(*)::int as count from key_result
+            where objective_id = ${objective.id}::uuid`
+        )[0]?.count;
+
+      // Create: an initiative of another area is refused, and nothing is written.
+      const refusedCreate = await app.request(
+        'POST',
+        url(`/objectives/${objective.id}/key-results`),
+        {
+          statement: 'Invented cross-area result',
+          target: 5,
+          unit: 'things',
+          servedBy: [elsewhere],
+        },
+      );
+      expect(refusedCreate.status).toBe(409);
+      expect(await keyResultCount()).toBe(0);
+
+      // A link that predates the rule, made directly in the table.
+      const keyResult = (
+        await app.request('POST', url(`/objectives/${objective.id}/key-results`), {
+          statement: 'Invented result with a link',
+          target: 5,
+          unit: 'things',
+          servedBy: [inArea],
+        })
+      ).body as { id: string };
+      await database.client`
+        insert into key_result_served_by (key_result_id, initiative_id)
+        values (${keyResult.id}::uuid, ${elsewhere}::uuid)`;
+
+      // Update: keeping the stored cross-area link is allowed...
+      const kept = await app.request('PATCH', url(`/key-results/${keyResult.id}`), {
+        servedBy: [inArea, elsewhere],
+      });
+      expect(kept.status).toBe(200);
+
+      // ...but adding another cross-area initiative is refused, and nothing changes.
+      const another = await create('Invented second cross-area work', 'craft');
+      const refusedPatch = await app.request('PATCH', url(`/key-results/${keyResult.id}`), {
+        servedBy: [inArea, elsewhere, another],
+      });
+      expect(refusedPatch.status).toBe(409);
+      const counted = await database.client<{ count: number }[]>`
+        select count(*)::int as count from key_result_served_by
+        where key_result_id = ${keyResult.id}::uuid`;
+      expect(counted[0]?.count).toBe(2);
     });
 
     it('appends measurements and never edits one', async () => {
