@@ -340,6 +340,49 @@ describeOrSkip('the MCP surface against PostgreSQL', () => {
     });
   });
 
+  describe('a review decision is appended in the store, not rewritten', () => {
+    it('keeps every decision when ten arrive at once', async () => {
+      const { services } = harness();
+      const now = new Date('2026-10-05T09:00:00.000Z');
+      const session = await services.ops.openReview('weekly', now);
+
+      await Promise.all(
+        Array.from({ length: 10 }, (_, index) =>
+          services.ops.updateReview(
+            session.id,
+            { appendDecision: `Invented decision ${index}` },
+            now,
+          ),
+        ),
+      );
+
+      const stored = await services.ops.getReview(session.id);
+      expect([...stored.decisions].sort()).toEqual(
+        Array.from({ length: 10 }, (_, index) => `Invented decision ${index}`).sort(),
+      );
+    });
+
+    it('ticks one checklist step and leaves the other steps as they were', async () => {
+      const { services } = harness();
+      const now = new Date('2026-10-05T09:00:00.000Z');
+      const session = await services.ops.openReview('weekly', now);
+      await services.ops.updateReview(
+        session.id,
+        { checklist: { 'invented-step-a': false, 'invented-step-b': true } },
+        now,
+      );
+
+      await services.ops.updateReview(
+        session.id,
+        { mergeChecklist: { 'invented-step-a': true } },
+        now,
+      );
+
+      const stored = await services.ops.getReview(session.id);
+      expect(stored.checklist).toEqual({ 'invented-step-a': true, 'invented-step-b': true });
+    });
+  });
+
   describe('the dry run shows the refusal', () => {
     it('warns about an existing initiative with the same title before creating a second', async () => {
       const test = harness();

@@ -1061,11 +1061,20 @@ export interface ApiStore {
     /** When the most recent review session of any cadence was closed; `undefined` if none ever was. */
     lastClosedReviewAt(): Promise<Date | undefined>;
     openReview(cadence: string, startedAt: Date): Promise<ReviewRecord>;
+    /**
+     * Change a session. `decisions` and `checklist` replace what is stored; the
+     * two `append`/`merge` inputs change it in place, in the one statement, so
+     * two writers cannot each read the list and lose the other's entry.
+     */
     updateReview(
       id: string,
       input: {
         checklist?: Readonly<Record<string, boolean>> | undefined;
         decisions?: readonly string[] | undefined;
+        /** One decision added to the end of the stored list. */
+        appendDecision?: string | undefined;
+        /** Steps set to a value, every other stored step left as it is. */
+        mergeChecklist?: Readonly<Record<string, boolean>> | undefined;
         externalPageId?: string | null | undefined;
         completedAt?: Date | undefined;
         capacitySnapshot?: Readonly<Record<string, number>> | undefined;

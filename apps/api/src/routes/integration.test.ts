@@ -2079,6 +2079,83 @@ describeOrSkip('the API against PostgreSQL', () => {
       expect(missing.status).toBe(404);
     });
 
+    it('refuses an initiative of another area on create and on a new link, and keeps a link that already stands', async () => {
+      const app = api();
+      const objective = (
+        await app.request('POST', url('/objectives'), {
+          title: 'Served only from its own area',
+          type: 'annual',
+          period: '2026',
+          areaKey: 'health',
+        })
+      ).body as { id: string };
+      const create = async (title: string, areaKey: string) =>
+        (
+          (
+            await app.request('POST', url('/initiatives'), {
+              title,
+              areaKey,
+              value: 3,
+              timeCriticality: 3,
+              risk: 3,
+              size: 3,
+            })
+          ).body as { id: string }
+        ).id;
+      const elsewhere = await create('Invented work in another area', 'craft');
+      const inArea = await create('Invented work in the same area', 'health');
+      const keyResultCount = async () =>
+        (
+          await database.client<{ count: number }[]>`
+            select count(*)::int as count from key_result
+            where objective_id = ${objective.id}::uuid`
+        )[0]?.count;
+
+      // Create: an initiative of another area is refused, and nothing is written.
+      const refusedCreate = await app.request(
+        'POST',
+        url(`/objectives/${objective.id}/key-results`),
+        {
+          statement: 'Invented cross-area result',
+          target: 5,
+          unit: 'things',
+          servedBy: [elsewhere],
+        },
+      );
+      expect(refusedCreate.status).toBe(409);
+      expect(await keyResultCount()).toBe(0);
+
+      // A link that predates the rule, made directly in the table.
+      const keyResult = (
+        await app.request('POST', url(`/objectives/${objective.id}/key-results`), {
+          statement: 'Invented result with a link',
+          target: 5,
+          unit: 'things',
+          servedBy: [inArea],
+        })
+      ).body as { id: string };
+      await database.client`
+        insert into key_result_served_by (key_result_id, initiative_id)
+        values (${keyResult.id}::uuid, ${elsewhere}::uuid)`;
+
+      // Update: keeping the stored cross-area link is allowed...
+      const kept = await app.request('PATCH', url(`/key-results/${keyResult.id}`), {
+        servedBy: [inArea, elsewhere],
+      });
+      expect(kept.status).toBe(200);
+
+      // ...but adding another cross-area initiative is refused, and nothing changes.
+      const another = await create('Invented second cross-area work', 'craft');
+      const refusedPatch = await app.request('PATCH', url(`/key-results/${keyResult.id}`), {
+        servedBy: [inArea, elsewhere, another],
+      });
+      expect(refusedPatch.status).toBe(409);
+      const counted = await database.client<{ count: number }[]>`
+        select count(*)::int as count from key_result_served_by
+        where key_result_id = ${keyResult.id}::uuid`;
+      expect(counted[0]?.count).toBe(2);
+    });
+
     it('appends measurements and never edits one', async () => {
       const app = api();
       const objective = (

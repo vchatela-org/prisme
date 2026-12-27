@@ -2028,8 +2028,15 @@ export function createPostgresStore(client: Sql): ApiStore {
           update review_session set
             checklist = coalesce(${
               input.checklist === undefined ? null : JSON.stringify(input.checklist)
-            }::jsonb, checklist),
-            decisions = coalesce(${(input.decisions ?? null) as string[] | null}::text[], decisions),
+            }::jsonb, checklist) || ${
+              input.mergeChecklist === undefined ? '{}' : JSON.stringify(input.mergeChecklist)
+            }::jsonb,
+            decisions = case when ${input.appendDecision === undefined}
+                          then coalesce(${(input.decisions ?? null) as string[] | null}::text[], decisions)
+                          else array_append(
+                                 coalesce(${(input.decisions ?? null) as string[] | null}::text[], decisions),
+                                 ${input.appendDecision ?? null}::text)
+                        end,
             capacity_snapshot = coalesce(${
               input.capacitySnapshot === undefined ? null : JSON.stringify(input.capacitySnapshot)
             }::jsonb, capacity_snapshot),

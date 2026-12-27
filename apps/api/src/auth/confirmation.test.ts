@@ -149,6 +149,30 @@ describe('plan, then apply', () => {
     });
   });
 
+  it('clears a confirmation expired for more than a day, and keeps one expired for an hour', async () => {
+    const { advance, confirmations } = service();
+    const diffHash = hashPlan(planFor({ a: 'one' }));
+
+    const longGone = await confirmations.issue({ operation: 'test', diffHash, subject: SUBJECT });
+    advance(25 * 60 * 60);
+    // Issuing again is what clears the rows expired before the day's margin.
+    await confirmations.issue({ operation: 'test', diffHash, subject: SUBJECT });
+    await expect(confirmations.verify(longGone.token, diffHash, SUBJECT)).rejects.toMatchObject({
+      reason: 'unknown',
+    });
+
+    const recentlyExpired = await confirmations.issue({
+      operation: 'test',
+      diffHash,
+      subject: SUBJECT,
+    });
+    advance(60 * 60 + 120);
+    await confirmations.issue({ operation: 'test', diffHash, subject: SUBJECT });
+    await expect(
+      confirmations.verify(recentlyExpired.token, diffHash, SUBJECT),
+    ).rejects.toMatchObject({ reason: 'expired' });
+  });
+
   it('cannot be handed to another caller', async () => {
     const bay = service();
     const diffHash = hashPlan({ a: 1 });
