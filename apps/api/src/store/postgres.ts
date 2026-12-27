@@ -1042,25 +1042,42 @@ export function createPostgresStore(client: Sql): ApiStore {
         return readInitiative(id);
       },
 
-      async setStatus(id: string, to: string, reason: string | undefined, at: Date): Promise<void> {
-        // `done` carries the day it finished: the table refuses the status
-        // without it, and a completion with no date is a KPI that cannot be
-        // drawn. A drop carries its reason for the same kind of reason — an
-        // unexplained drop is indistinguishable from a deletion.
-        await client`
-          update initiative set
-            status = ${to},
-            done_at = case
-                        when ${to}::text = 'done' and status <> 'done' then ${stamp(at)}::date
-                        when ${to}::text = 'done' then coalesce(done_at, ${stamp(at)}::date)
-                        else done_at
-                      end,
-            dropped_reason = case
-                               when ${to}::text = 'dropped' then coalesce(${reason ?? null}, dropped_reason)
-                               else dropped_reason
-                             end,
-            updated_at = now()
-          where id = ${id}::uuid`;
+      async setStatus(id, to, reason, at, actor): Promise<void> {
+        // The status and its event commit together: a failure between them must
+        // not leave a change with no record of it, and the lock is what keeps
+        // two requests from both reading the same `before`.
+        await client.begin(async (tx: Tx) => {
+          const rows = await tx<{ status: string }[]>`
+            select status from initiative where id = ${id}::uuid for update`;
+          const current = rows[0];
+          if (current === undefined || current.status === to) return;
+
+          // `done` carries the day it finished: the table refuses the status
+          // without it, and a completion with no date is a KPI that cannot be
+          // drawn. A drop carries its reason for the same kind of reason — an
+          // unexplained drop is indistinguishable from a deletion.
+          await tx`
+            update initiative set
+              status = ${to},
+              done_at = case
+                          when ${to}::text = 'done' and status <> 'done' then ${stamp(at)}::date
+                          when ${to}::text = 'done' then coalesce(done_at, ${stamp(at)}::date)
+                          else done_at
+                        end,
+              dropped_reason = case
+                                 when ${to}::text = 'dropped' then coalesce(${reason ?? null}, dropped_reason)
+                                 else dropped_reason
+                               end,
+              updated_at = now()
+            where id = ${id}::uuid`;
+
+          await tx`
+            insert into event_log
+              (kind, entity_kind, entity_id, field, before, after, actor, occurred_at)
+            values ('status_changed', 'initiative', ${id}, 'status',
+                    ${JSON.stringify(current.status)}::jsonb, ${JSON.stringify(to)}::jsonb,
+                    ${actor}, ${stamp(at)}::timestamptz)`;
+        });
       },
 
       /**

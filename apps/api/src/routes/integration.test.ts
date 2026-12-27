@@ -808,6 +808,68 @@ describeOrSkip('the API against PostgreSQL', () => {
     });
   });
 
+  describe('a status change and its event', () => {
+    it('records one change when two requests move an initiative to the same status at once', async () => {
+      const app = api();
+      const id = fixtureId('init-007');
+
+      const [first, second] = await Promise.all([
+        app.request('POST', url(`/initiatives/${id}/status`), { to: 'now' }),
+        app.request('POST', url(`/initiatives/${id}/status`), { to: 'now' }),
+      ]);
+      expect(first.status).toBe(200);
+      expect(second.status).toBe(200);
+
+      const counted = await database.client<{ count: number }[]>`
+        select count(*)::int as count from event_log
+        where entity_id = ${id} and kind = 'status_changed'`;
+      expect(counted[0]?.count).toBe(1);
+
+      // The one recorded change is from the status the fixture holds, not from
+      // a status a racing request had already moved it to.
+      const [event] = await database.client<{ before: unknown; after: unknown }[]>`
+        select before, after from event_log
+        where entity_id = ${id} and kind = 'status_changed'`;
+      expect(event).toEqual({ before: 'next', after: 'now' });
+    });
+
+    it('leaves the status as it was when its event is refused, and the retry records the change', async () => {
+      const id = fixtureId('init-007');
+      const eventsRefused = async (): Promise<void> => {
+        await database.client`
+          create or replace function refuse_status_event() returns trigger
+          language plpgsql as $$ begin raise exception 'event refused'; end $$`;
+        await database.client`
+          create trigger refuse_status_event before insert on event_log
+          for each row execute function refuse_status_event()`;
+      };
+      const eventsAccepted = async (): Promise<void> => {
+        await database.client`drop trigger if exists refuse_status_event on event_log`;
+        await database.client`drop function if exists refuse_status_event()`;
+      };
+      await eventsRefused();
+      try {
+        const failed = await api().request('POST', url(`/initiatives/${id}/status`), { to: 'now' });
+        expect(failed.status).toBe(500);
+
+        const [held] = await database.client<{ status: string }[]>`
+          select status from initiative where id = ${id}::uuid`;
+        expect(held?.status).toBe('next');
+      } finally {
+        await eventsAccepted();
+      }
+
+      // The retry finds the status still `next`, so it must write the event now.
+      const retried = await api().request('POST', url(`/initiatives/${id}/status`), { to: 'now' });
+      expect(retried.status).toBe(200);
+
+      const events = await database.client<{ before: unknown; after: unknown }[]>`
+        select before, after from event_log
+        where entity_id = ${id} and kind = 'status_changed'`;
+      expect(events).toEqual([{ before: 'next', after: 'now' }]);
+    });
+  });
+
   describe('finishing again', () => {
     it('dates a second finish to the day it happened, not the first', async () => {
       const initiative = fixtureId('init-008');
