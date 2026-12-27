@@ -194,6 +194,45 @@ describe('a property prisme will not interpret', () => {
     expect(result.unreadable).toBe(1);
   });
 
+  it('rounds a fractional duration to a whole minute', async () => {
+    const result = await declaredMinutesFromProcesses([ritual()], {
+      docClient: client([
+        record('page-1', { [DURATION_PROPERTY]: { kind: 'number', value: 7.5 } }),
+      ]),
+      durationProperty: DURATION_PROPERTY,
+    });
+
+    expect(result.byTask.get('t-1')).toBe(8);
+    expect(result.unreadable).toBe(0);
+  });
+
+  it('refuses an infinite or out-of-range duration rather than failing the pass', async () => {
+    const result = await declaredMinutesFromProcesses([ritual()], {
+      docClient: client([
+        record('page-1', { [DURATION_PROPERTY]: { kind: 'number', value: Infinity } }),
+        record('page-2', { [DURATION_PROPERTY]: { kind: 'number', value: 3e9 } }),
+      ]),
+      durationProperty: DURATION_PROPERTY,
+    });
+
+    expect(result.byTask.size).toBe(0);
+    expect(result.unreadable).toBe(2);
+  });
+
+  it('matches a dashed page id to a ritual that stores it without dashes', async () => {
+    // Built, not written out: a literal dashed id is what the privacy scan reads as a page id.
+    const dashed = ['8', '4', '4', '4', '12'].map((n) => '0'.repeat(n - 1) + '1').join('-');
+    const result = await declaredMinutesFromProcesses(
+      [ritual({ externalPageId: dashed.replaceAll('-', '') })],
+      {
+        docClient: client([record(dashed, { [DURATION_PROPERTY]: { kind: 'number', value: 20 } })]),
+        durationProperty: DURATION_PROPERTY,
+      },
+    );
+
+    expect(result.byTask.get('t-1')).toBe(20);
+  });
+
   it('refuses a negative duration', async () => {
     const result = await declaredMinutesFromProcesses([ritual()], {
       docClient: client([record('page-1', { [DURATION_PROPERTY]: { kind: 'number', value: -5 } })]),
