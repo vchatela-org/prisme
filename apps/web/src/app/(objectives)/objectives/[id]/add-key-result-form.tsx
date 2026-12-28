@@ -3,8 +3,10 @@
 import { Button, Card, FieldHint, Input, Label, useToast } from '@prisme/ui';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
+import { parseDecimal } from '@/lib/decimal';
 import { unitLooksLikeARate } from '@/lib/objectives-view';
 import { addKeyResult } from '../objective-actions';
+import { settled } from '@/lib/settled';
 
 /**
  * Add a key result.
@@ -37,7 +39,7 @@ export function AddKeyResultForm({
   const { toast } = useToast();
   const router = useRouter();
 
-  const parsedTarget = target.trim() === '' ? Number.NaN : Number(target);
+  const parsedTarget = parseDecimal(target);
   const ready = statement.trim() !== '' && unit.trim() !== '' && Number.isFinite(parsedTarget);
 
   // The same predicate the list page reads, against the unit as typed — so the
@@ -47,7 +49,7 @@ export function AddKeyResultForm({
   const submit = (): void => {
     if (!ready) return;
     startTransition(async () => {
-      const result = await addKeyResult({
+      const result = await settled(addKeyResult)({
         objectiveId,
         statement: statement.trim(),
         ...(subObjective.trim() === '' ? {} : { subObjective: subObjective.trim() }),
@@ -114,7 +116,6 @@ export function AddKeyResultForm({
           <Label htmlFor="kr-target">Target</Label>
           <Input
             id="kr-target"
-            type="number"
             inputMode="decimal"
             className="w-28 text-right tabular-nums"
             value={target}
@@ -123,6 +124,9 @@ export function AddKeyResultForm({
               setTarget(event.target.value);
             }}
           />
+          {target.trim() !== '' && !Number.isFinite(parsedTarget) ? (
+            <FieldHint tone="error">Write one number, such as 12.5 or 12,5.</FieldHint>
+          ) : null}
         </div>
 
         <div className="flex flex-col gap-1">

@@ -4,6 +4,7 @@ import { Button, useToast } from '@prisme/ui';
 import { useRouter } from 'next/navigation';
 import { useTransition } from 'react';
 import { rescanAdoption } from '@/lib/actions';
+import { isUnanswered, settled } from '@/lib/settled';
 
 /** Re-read both tools into the queue. Writes prisme's own tables and nothing outward. */
 export function RescanButton() {
@@ -18,13 +19,14 @@ export function RescanButton() {
       disabled={pending}
       onClick={() => {
         startTransition(async () => {
-          const result = await rescanAdoption();
+          const result = await settled(rescanAdoption)();
           toast(
             result.ok
               ? { title: 'Rescanned', description: result.message, tone: 'success' }
               : { title: result.title, description: result.description, tone: 'error' },
           );
-          router.refresh();
+          // Not when no answer came: a refresh would reload the page and lose what is typed.
+          if (!isUnanswered(result)) router.refresh();
         });
       }}
     >

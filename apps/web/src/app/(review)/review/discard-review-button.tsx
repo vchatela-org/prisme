@@ -16,6 +16,7 @@ import { useState, useTransition } from 'react';
 import type { ReviewCadence } from '@/lib/contracts';
 import { CADENCE_LABELS, discardConsequence } from '@/lib/review-wizard';
 import { discardReview } from './review-actions';
+import { settled } from '@/lib/settled';
 
 /**
  * Discard an open review, behind a confirmation.
@@ -48,7 +49,7 @@ export function DiscardReviewButton({
 
   const discard = (): void => {
     startTransition(async () => {
-      const result = await discardReview({ reviewId, cadence });
+      const result = await settled(discardReview)({ reviewId, cadence });
 
       toast({
         title: result.title,

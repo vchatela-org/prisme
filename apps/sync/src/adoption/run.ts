@@ -99,6 +99,10 @@ export async function adopt(options: AdoptOptions): Promise<AdoptResult> {
 
   const docCounts: string[] = [];
   const docUnread: UnreadReason[] = [];
+  // The stores that were asked and did not answer. Their candidates are kept
+  // across this scan: a store that did not answer says nothing about its pages.
+  // An unbound store is the exception — nobody asked it, so its rows go as before.
+  const unreadRoles: RoleKey[] = [];
   let takeaways: TakeawaySeen[] | undefined;
   if (options.docClient !== undefined) {
     for (const role of SCANNED_ROLES) {
@@ -108,6 +112,7 @@ export async function adopt(options: AdoptOptions): Promise<AdoptResult> {
       const read = await readRole(options.docClient, role);
       if (!read.ok) {
         docUnread.push(read.reason);
+        if (read.reason !== 'unbound_role') unreadRoles.push(role);
         continue;
       }
       const adapted = adaptDocRecords(read.records, adaptOptions);
@@ -139,7 +144,7 @@ export async function adopt(options: AdoptOptions): Promise<AdoptResult> {
   const report = coverage(auditable, result);
 
   if (options.persist === true) {
-    await options.store.replaceCandidates(result.queue, startedAt);
+    await options.store.replaceCandidates(result.queue, startedAt, unreadRoles);
     if (takeaways !== undefined) await options.store.mirrorTakeaways(takeaways, startedAt);
   }
 

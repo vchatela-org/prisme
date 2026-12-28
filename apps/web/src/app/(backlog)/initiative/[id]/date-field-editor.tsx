@@ -4,6 +4,7 @@ import { Button, Field, FieldHint, Input, Label, useToast } from '@prisme/ui';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { saveDates } from '@/lib/actions';
+import { isUnanswered, settled } from '@/lib/settled';
 
 /** The two dates on an initiative that prisme owns and a reader may change. */
 export type EditableDate = 'deadline' | 'earliestStart';
@@ -41,11 +42,18 @@ export function DateFieldEditor({
   const [date, setDate] = useState(value ?? '');
 
   const current = value ?? '';
+  // The server value this field last showed. A refresh with a new one replaces
+  // what is shown, but never text the user has typed and not yet saved.
+  const [seen, setSeen] = useState(current);
+  if (seen !== current) {
+    setSeen(current);
+    if (date === seen) setDate(current);
+  }
   const dirty = date !== current;
 
   const write = (next: string | null): void => {
     startTransition(async () => {
-      const result = await saveDates(
+      const result = await settled(saveDates)(
         field === 'deadline' ? { id, deadline: next } : { id, earliestStart: next },
       );
 
@@ -57,8 +65,10 @@ export function DateFieldEditor({
       }
 
       // Put the control back to what the API still holds, and say why. A date
-      // that stays changed after a refused write reads as saved.
-      setDate(current);
+      // that stays changed after a refused write reads as saved. The exception is
+      // no answer at all: the typed date stays, because the message says the page
+      // still holds what was typed, and it may or may not have been saved.
+      if (!isUnanswered(result)) setDate(current);
       toast({ title: result.title, description: result.description, tone: 'error' });
     });
   };

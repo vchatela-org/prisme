@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import type { ReviewCadence } from '@/lib/contracts';
 import { linkReviewPage } from './review-actions';
+import { settled } from '@/lib/settled';
 
 /**
  * Where this review's narrative lives (S4): the page in the document tool it
@@ -39,7 +40,7 @@ export function ReviewPageLink({
 
   const save = (page: string): void => {
     startTransition(async () => {
-      const result = await linkReviewPage({ reviewId, cadence, page });
+      const result = await settled(linkReviewPage)({ reviewId, cadence, page });
       toast({
         title: result.title,
         description: result.description,

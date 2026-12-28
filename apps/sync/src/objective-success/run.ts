@@ -35,8 +35,12 @@ import { unreadReason } from '../unread.js';
 
 export interface SuccessColumn {
   readonly property: string;
-  /** The format the store's last check declared for it. */
-  readonly format: string;
+  /**
+   * The format the store's last check declared for it: `unknown` when the check
+   * ran and did not list the property, and `undefined` when no check has ever
+   * stored a list. Only a known format can be refused, or read.
+   */
+  readonly format: string | undefined;
 }
 
 export interface LinkedObjective {
@@ -96,6 +100,19 @@ export async function readObjectiveSuccess(
   });
 
   if (column === undefined) return off('no success column is chosen on Settings → Notion');
+
+  // Not a refusal, and not a reason to clear: nothing has checked the store
+  // since its properties were last listed, so the format is unknown, not wrong.
+  // Clearing here would wipe every figure over a check that simply never ran.
+  if (column.format === undefined) {
+    return {
+      reading: { enabled: true },
+      skipped:
+        'the objectives store has not been checked since, so the format of its success column is not known',
+      read: 0,
+      written: 0,
+    };
+  }
 
   // The API refuses such a choice; a check that changed the format since is
   // caught here, and refused rather than read on a guessed scale.

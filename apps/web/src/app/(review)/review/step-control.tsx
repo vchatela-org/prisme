@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useTransition } from 'react';
 import type { ReviewCadence } from '@/lib/contracts';
 import { tickStep } from './review-actions';
+import { settled } from '@/lib/settled';
 
 /**
  * Tick a step, and move on.
@@ -37,7 +38,7 @@ export function StepControl({
 
   const tick = (next: boolean, advance: boolean): void => {
     startTransition(async () => {
-      const result = await tickStep({ reviewId, cadence, stepId, done: next });
+      const result = await settled(tickStep)({ reviewId, cadence, stepId, done: next });
 
       if (!result.ok) {
         toast({ title: result.title, description: result.description, tone: 'error' });

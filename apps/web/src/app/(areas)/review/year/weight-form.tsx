@@ -11,6 +11,7 @@ import {
   type WeightEntry,
 } from '@/lib/year-review';
 import { setYearWeights } from './weight-actions';
+import { settled } from '@/lib/settled';
 
 /**
  * Weight entry — the one decision this whole surface exists to collect.
@@ -59,7 +60,7 @@ export function WeightForm({
 
   const submit = (): void => {
     startTransition(async () => {
-      const result = await setYearWeights({
+      const result = await settled(setYearWeights)({
         year,
         entries: entries.map((entry) => ({ areaKey: entry.areaKey, weightPct: entry.weightPct })),
       });

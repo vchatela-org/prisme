@@ -593,6 +593,7 @@ export function createPostgresStore(
         update initiative
         set status = ${input.to},
             done_at = case
+                        when ${input.to}::text = 'done' and status <> 'done' then ${stamp(input.at)}::date
                         when ${input.to}::text = 'done' then coalesce(done_at, ${stamp(input.at)}::date)
                         else done_at
                       end,

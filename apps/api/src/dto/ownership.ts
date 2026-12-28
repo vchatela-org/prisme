@@ -116,9 +116,9 @@ export const RITUAL_READ_ONLY = {
     'process pages are read-only: prisme writes nothing in the document tool here (ADR-0016)',
 } as const;
 
+// `title` is not here: on promotion it is the title of the new initiative,
+// which the caller sends and prisme writes.
 export const TAKEAWAY_READ_ONLY = {
-  title:
-    'the document tool owns the takeaway outright; promotion links to it and never modifies it (docs/11-ownership.md §7)',
   kind: 'the document tool owns the takeaway outright (docs/11-ownership.md §7)',
   ...DOCUMENT_TOOL_OWNED,
   score: 'takeaways are not scored. Only promoted initiatives carry a score (ADR-0013)',

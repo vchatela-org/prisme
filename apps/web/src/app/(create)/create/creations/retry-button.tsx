@@ -4,6 +4,7 @@ import { Button, useToast } from '@prisme/ui';
 import { useRouter } from 'next/navigation';
 import { useTransition } from 'react';
 import { retryCreation } from '../../create-actions';
+import { settled } from '@/lib/settled';
 
 /**
  * Queue a failed creation again.
@@ -30,7 +31,7 @@ export function RetryButton({ id }: { id: string }) {
       disabled={pending}
       onClick={() => {
         startTransition(async () => {
-          const result = await retryCreation({ id });
+          const result = await settled(retryCreation)({ id });
           toast({
             title: result.title,
             description: result.description,

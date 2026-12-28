@@ -1,4 +1,4 @@
-import type { DocToolClient } from '@prisme/connectors';
+import { docIdKey, type DocToolClient } from '@prisme/connectors';
 import type { RitualRecord } from './types.js';
 import { unreadReason, type UnreadReason } from '../unread.js';
 
@@ -86,6 +86,13 @@ export interface ProcessDurations {
 
 const EMPTY: ProcessDurations = { byTask: new Map(), read: false, unreadable: 0 };
 
+/**
+ * The largest value the `minutes` column takes (a Postgres `integer`). A
+ * declared duration past it cannot be stored, and refusing it here keeps one
+ * absurd page from failing the whole pass at the insert.
+ */
+const MAX_MINUTES = 2_147_483_647;
+
 export async function declaredMinutesFromProcesses(
   rituals: readonly RitualRecord[],
   options: ProcessDurationOptions,
@@ -107,18 +114,23 @@ export async function declaredMinutesFromProcesses(
     // A number, and only a number. Anything else is a shape this code does not
     // know, and guessing at one produces a silently wrong measurement rather
     // than a visibly missing one (packages/connectors/CLAUDE.md §3).
-    if (property.kind !== 'number' || property.value === null || property.value < 0) {
+    const value = property.kind === 'number' ? property.value : null;
+    if (value === null || !Number.isFinite(value) || value < 0 || Math.round(value) > MAX_MINUTES) {
       unreadable += 1;
       continue;
     }
 
-    minutesByPage.set(record.externalId, property.value);
+    // Whole minutes: the column is an integer, and a fraction of a minute is
+    // below what anyone measures a habit to.
+    minutesByPage.set(docIdKey(record.externalId), Math.round(value));
   }
 
   const byTask = new Map<string, number>();
   for (const ritual of rituals) {
     if (ritual.externalTaskId === undefined || ritual.externalPageId === undefined) continue;
-    const minutes = minutesByPage.get(ritual.externalPageId);
+    // Keyed the same way as the records: a page id is the same page with or
+    // without its dashes, and a ritual may store either form.
+    const minutes = minutesByPage.get(docIdKey(ritual.externalPageId));
     if (minutes !== undefined) byTask.set(ritual.externalTaskId, minutes);
   }
 

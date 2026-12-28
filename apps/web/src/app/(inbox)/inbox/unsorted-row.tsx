@@ -14,6 +14,7 @@ import {
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { adoptUnsorted } from './unsorted-actions';
+import { settled } from '@/lib/settled';
 
 /**
  * One task sitting unsorted in Todoist's Inbox (S11), with the one move prisme
@@ -35,7 +36,7 @@ export function UnsortedRow({
 
   const adopt = (): void => {
     startTransition(async () => {
-      const result = await adoptUnsorted({ taskId: task.id, title, areaKey });
+      const result = await settled(adoptUnsorted)({ taskId: task.id, title, areaKey });
       toast({
         title: result.title,
         description: result.description,

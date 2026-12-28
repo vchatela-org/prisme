@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { ADOPTABLE_KINDS } from '@prisme/domain';
-import { areaKey, instant, reviewCadence } from '../dto/common.js';
+import { ADOPTABLE_KINDS, EVENT_KINDS } from '@prisme/domain';
+import { areaKey, requestInstant, reviewCadence } from '../dto/common.js';
 import {
   adoptCandidateBody,
   AdoptionCandidateDto,
@@ -123,20 +123,11 @@ export const opsRoutes: readonly ApiRoute[] = [
       'Append-only, and load-bearing three times over: KPIs are impossible without it, replanning needs to know what changed, and it doubles as the security audit trail. There is no endpoint that edits one.',
     query: z.strictObject({
       ...pageQuery.shape,
-      kind: z
-        .enum([
-          'score_changed',
-          'status_changed',
-          'weight_changed',
-          'completed',
-          'sync_action',
-          'adoption_decision',
-        ])
-        .optional(),
+      kind: z.enum(EVENT_KINDS).optional(),
       entityKind: z.string().min(1).max(50).optional(),
       entityId: z.string().min(1).max(200).optional(),
-      from: instant.optional(),
-      to: instant.optional(),
+      from: requestInstant.optional(),
+      to: requestInstant.optional(),
     }),
     response: EventPageDto,
     handle: async (context, services) => {
@@ -355,7 +346,7 @@ export const opsRoutes: readonly ApiRoute[] = [
     summary: 'Clear one entry in the conflict ledger',
     // A conflict id is the ledger's bigint, not a uuid: the row is an
     // observation prisme made, not an entity it created.
-    params: z.strictObject({ id: z.string().regex(/^\d+$/, 'expected a conflict ledger id') }),
+    params: z.strictObject({ id: z.string().regex(/^\d{1,18}$/, 'expected a conflict ledger id') }),
     body: resolveConflictBody,
     status: 200,
     response: ConflictDto,

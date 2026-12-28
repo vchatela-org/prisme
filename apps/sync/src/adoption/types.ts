@@ -179,6 +179,12 @@ export interface MatchTarget {
   readonly title: string;
   readonly areaKey?: string | undefined;
   readonly closed: boolean;
+  /**
+   * The external kinds this target can still take a link of. Absent means any.
+   * A ritual names one page and one recurring task, so once it has either, it
+   * takes only the other (`adoptCandidate` refuses the rest in the same way).
+   */
+  readonly accepts?: readonly ExternalKind[] | undefined;
 }
 
 export interface Proposal {

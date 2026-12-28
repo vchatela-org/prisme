@@ -1,6 +1,4 @@
 import {
-  CAPACITY_WINDOW_DEFAULTS,
-  computeCapacity,
   computeScores,
   notUnderWay,
   parseCalendarDate,
@@ -28,6 +26,7 @@ import {
 import type { ApiStore, AreaRecord, InitiativeRecord, RollupRecord } from '../store/types.js';
 import { calendarDayIn } from './adoption-queue.js';
 import { toDomainArea, toDomainInitiative } from './convert.js';
+import { measureCapacity } from './observed-capacity.js';
 
 /**
  * One ranking, computed once per request that needs one.
@@ -138,6 +137,7 @@ export async function buildRanking(
     projectRecords,
     objectives,
     chosenLimits,
+    coverage,
   ] = await Promise.all([
     store.areas.list(),
     store.areas.weights(),
@@ -146,6 +146,7 @@ export async function buildRanking(
     store.projects.list(undefined, { limit: PROJECT_READ_LIMIT, offset: 0 }),
     store.okr.listObjectives({}, { limit: OBJECTIVE_READ_LIMIT, offset: 0 }),
     store.selection.limits(),
+    store.capacity.coverage(),
   ]);
   const limits: SelectionLimits = chosenLimits.limits ?? options.limits;
 
@@ -159,24 +160,18 @@ export async function buildRanking(
   const windowStart = new Date(
     options.now.getTime() - options.capacityWindowWeeks * 7 * 24 * 60 * 60 * 1000,
   );
-  const completions = await store.initiatives.completions(windowStart);
-
-  const capacity = computeCapacity(
-    completions.map((completion) => ({
-      id: completion.id,
-      areaKey: completion.areaKey,
-      completedAt: completion.completedAt,
-      recordedMinutes: completion.recordedMinutes,
-    })),
+  // The same record the balance screen reads, so a score's balance factor is
+  // the one the balance shows (ADR-0040).
+  const { capacity } = await measureCapacity({
+    store,
     areas,
-    {
-      ...CAPACITY_WINDOW_DEFAULTS,
-      weeks: options.capacityWindowWeeks,
-      defaultMinutes: options.defaultTaskMinutes,
-      weights,
-    },
-    options.now,
-  );
+    weights,
+    windowWeeks: options.capacityWindowWeeks,
+    windowStart,
+    asOf: options.now,
+    coverage,
+    defaultMinutes: options.defaultTaskMinutes,
+  });
 
   const contexts = toScoringContexts(capacity, areas);
   const initiatives = initiativeRecords.map(toDomainInitiative);

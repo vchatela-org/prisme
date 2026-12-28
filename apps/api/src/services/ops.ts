@@ -108,6 +108,9 @@ export interface OpsService {
     input: {
       checklist?: Readonly<Record<string, boolean>> | undefined;
       decisions?: readonly string[] | undefined;
+      /** Internal only (the MCP write): never reachable over HTTP, whose body is strict. */
+      appendDecision?: string | undefined;
+      mergeChecklist?: Readonly<Record<string, boolean>> | undefined;
       externalPageId?: string | null | undefined;
       complete?: boolean | undefined;
     },
@@ -243,6 +246,8 @@ export function createOpsService(
       const updated = await store.ops.updateReview(id, {
         checklist: input.checklist,
         decisions: input.decisions,
+        appendDecision: input.appendDecision,
+        mergeChecklist: input.mergeChecklist,
         externalPageId: input.externalPageId,
         ...(completedAt === undefined ? {} : { completedAt }),
         ...(capacitySnapshot === undefined ? {} : { capacitySnapshot }),
@@ -333,6 +338,9 @@ export function createOpsService(
       });
       if (outcome === undefined) throw notFound('adoption candidate', input.externalId);
       if (!outcome.ok) {
+        if (outcome.refusal === 'already_linked') {
+          throw new ApiError('conflict', 'that object is already linked to something in prisme');
+        }
         throw new ApiError('invalid_request', ADOPT_REFUSAL_MESSAGES[outcome.refusal]);
       }
 

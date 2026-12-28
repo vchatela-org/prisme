@@ -1,10 +1,17 @@
 import type postgres from 'postgres';
+import type { RoleKey } from '@prisme/connectors';
 import type { Origin } from '@prisme/domain';
 import { locationKey } from '../reconcile/types.js';
 import { indexAreaPages } from './area-relation.js';
 import type { AuditableEntity } from './coverage.js';
 import type { AdoptionStore, TakeawaySeen } from './ports.js';
-import { externalKey, type Candidate, type DecidedSet, type MatchTarget } from './types.js';
+import {
+  externalKey,
+  type Candidate,
+  type DecidedSet,
+  type ExternalKind,
+  type MatchTarget,
+} from './types.js';
 
 /**
  * The {@link AdoptionStore} backed by PostgreSQL.
@@ -37,6 +44,9 @@ interface TargetRow {
   readonly title: string;
   readonly area_key: string | null;
   readonly closed: boolean;
+  /** Rituals only: null on every other kind, which leaves `accepts` absent. */
+  readonly accepts_page?: boolean | null | undefined;
+  readonly accepts_task?: boolean | null | undefined;
 }
 
 interface AuditRow {
@@ -47,13 +57,24 @@ interface AuditRow {
 }
 
 function toTarget(row: TargetRow): MatchTarget {
+  const accepts = acceptedKinds(row);
   return {
     prismeId: row.prisme_id,
     kind: row.kind as MatchTarget['kind'],
     title: row.title,
     ...(row.area_key === null ? {} : { areaKey: row.area_key }),
     closed: row.closed,
+    ...(accepts === undefined ? {} : { accepts }),
   };
+}
+
+/** The external kinds a ritual still takes; undefined for every other kind. */
+function acceptedKinds(row: TargetRow): readonly ExternalKind[] | undefined {
+  if (row.accepts_page == null && row.accepts_task == null) return undefined;
+  const kinds: ExternalKind[] = [];
+  if (row.accepts_page === true) kinds.push('page');
+  if (row.accepts_task === true) kinds.push('task');
+  return kinds;
 }
 
 export function createAdoptionStore(client: postgres.Sql): AdoptionStore {
@@ -72,14 +93,16 @@ export function createAdoptionStore(client: postgres.Sql): AdoptionStore {
     async loadTargets(): Promise<readonly MatchTarget[]> {
       const rows = await client<TargetRow[]>`
         select i.id::text as prisme_id, 'initiative' as kind, i.title, i.area_key,
-               (i.status in ('done', 'dropped')) as closed
+               (i.status in ('done', 'dropped')) as closed,
+               null::boolean as accepts_page, null::boolean as accepts_task
         from initiative i
         where not exists (
           select 1 from entity_external_ref r where r.prisme_id = i.id::text
         )
         union all
         select p.id::text, 'project', p.name, p.area_key,
-               (p.status in ('done', 'dropped'))
+               (p.status in ('done', 'dropped')),
+               null::boolean, null::boolean
         from project p
         where not exists (
           select 1 from entity_external_ref r where r.prisme_id = p.id::text
@@ -89,7 +112,8 @@ export function createAdoptionStore(client: postgres.Sql): AdoptionStore {
         -- written for one — so "unbound" is its own page link and the ledger:
         -- no page yet, and no adopt or merge naming it.
         select o.id::text, 'objective', o.title, o.area_key,
-               (o.status in ('met', 'missed', 'dropped'))
+               (o.status in ('met', 'missed', 'dropped')),
+               null::boolean, null::boolean
         from objective o
         where o.external_page_id is null
           and not exists (
@@ -97,7 +121,8 @@ export function createAdoptionStore(client: postgres.Sql): AdoptionStore {
           )
         union all
         select k.id::text, 'key_result', k.statement, o.area_key,
-               (o.status in ('met', 'missed', 'dropped'))
+               (o.status in ('met', 'missed', 'dropped')),
+               null::boolean, null::boolean
         from key_result k
         join objective o on o.id = k.objective_id
         -- A key result bound to its task is not a target, and one with a link
@@ -109,11 +134,21 @@ export function createAdoptionStore(client: postgres.Sql): AdoptionStore {
             select 1 from entity_link l where l.prisme_id = k.id::text
           )
         union all
-        select t.id::text, 'ritual', t.name, t.area_key, false
+        -- A ritual takes its page while it has none, and its recurring task while
+        -- it has no task and is not fulfilled by a review (the same rules
+        -- decideAdoption applies). One with neither left is not a target.
+        select t.id::text, 'ritual', t.name, t.area_key, false,
+               (t.external_page_id is null) as accepts_page,
+               (not t.fulfilled_by_review and not exists (
+                  select 1 from entity_external_ref r
+                  where r.prisme_id = t.id::text and r.kind = 'task'
+                )) as accepts_task
         from ritual t
-        where not exists (
-          select 1 from entity_external_ref r where r.prisme_id = t.id::text
-        )
+        where t.external_page_id is null
+           or (not t.fulfilled_by_review and not exists (
+                select 1 from entity_external_ref r
+                where r.prisme_id = t.id::text and r.kind = 'task'
+              ))
         order by prisme_id`;
 
       return rows.map(toTarget);
@@ -247,10 +282,34 @@ export function createAdoptionStore(client: postgres.Sql): AdoptionStore {
      * of it does, so a failed scan leaves the previous answer intact rather
      * than half of a new one.
      */
-    async replaceCandidates(candidates: readonly Candidate[], scannedAt: Date): Promise<void> {
+    async replaceCandidates(
+      candidates: readonly Candidate[],
+      scannedAt: Date,
+      unreadRoles: readonly RoleKey[],
+    ): Promise<void> {
       const at = stamp(scannedAt);
       await client.begin(async (tx) => {
-        await tx`delete from adoption_candidate`;
+        // The rows of a store that did not answer are the only ones this scan
+        // cannot speak for, so they stay. Task and project rows have no role and
+        // are always re-read, so they always go.
+        if (unreadRoles.length === 0) {
+          await tx`delete from adoption_candidate`;
+        } else {
+          const roles = [...unreadRoles];
+          await tx`
+            delete from adoption_candidate
+            where source_role is null or not (source_role = any(${roles}::text[]))`;
+          // A kept row that the scan also found again is replaced by the
+          // incoming one, not inserted beside it: the key is (kind, id).
+          if (candidates.length > 0) {
+            const kinds = candidates.map((candidate) => candidate.object.kind);
+            const ids = candidates.map((candidate) => candidate.object.externalId);
+            await tx`
+              delete from adoption_candidate c
+              using unnest(${kinds}::text[], ${ids}::text[]) as incoming(kind, id)
+              where c.external_kind = incoming.kind and c.external_id = incoming.id`;
+          }
+        }
         if (candidates.length === 0) return;
 
         const rows = candidates.map((candidate) => ({

@@ -9,7 +9,7 @@ import {
   dateOfDay,
   dayOf,
   isWeekend,
-  NUDGE_DAYS,
+  nudgedStart,
   widthOf,
   xOf,
   ZOOM_LABELS,
@@ -32,6 +32,7 @@ import {
   type TimelineRow,
 } from '@/lib/timeline-view';
 import { commitMove, previewMove } from './replan-actions';
+import { settled } from '@/lib/settled';
 
 /**
  * The Gantt.
@@ -196,7 +197,7 @@ export function TimelineBoard({ timeline, areas, projects, today }: TimelineBoar
     (initiativeId: string, newStart: string) => {
       setSelectedId(initiativeId);
       startTransition(async () => {
-        const result = await previewMove({ initiativeId, newStart });
+        const result = await settled(previewMove)({ initiativeId, newStart });
         if (!result.ok || result.preview === null) {
           setPreview(null);
           toast({ title: result.title, description: result.description, tone: 'error' });
@@ -212,7 +213,7 @@ export function TimelineBoard({ timeline, areas, projects, today }: TimelineBoar
     if (preview === null) return;
     setCommitting(true);
     startTransition(async () => {
-      const result = await commitMove({
+      const result = await settled(commitMove)({
         initiativeId: preview.move.initiativeId,
         // The date the plan settled on, not the one the pointer was let go
         // over: committing the refused day would ask for a move the preview
@@ -246,8 +247,10 @@ export function TimelineBoard({ timeline, areas, projects, today }: TimelineBoar
       if (!event.shiftKey) return;
       if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
       event.preventDefault();
-      const step = NUDGE_DAYS[zoom] * (event.key === 'ArrowRight' ? 1 : -1);
-      requestMove(row.initiativeId, dateOfDay(dayOf(row.start) + step));
+      requestMove(
+        row.initiativeId,
+        nudgedStart(row.start, zoom, event.key === 'ArrowRight' ? 1 : -1),
+      );
     },
     [requestMove, zoom],
   );
@@ -292,6 +295,13 @@ export function TimelineBoard({ timeline, areas, projects, today }: TimelineBoar
     },
     [drag, requestMove],
   );
+
+  // The browser took the pointer away: the drag ends where the bar stands, and
+  // nothing is asked of the plan.
+  const onPointerCancel = useCallback(() => {
+    dragOrigin.current = null;
+    setDrag(null);
+  }, []);
 
   const selected = selectedId === null ? null : (rowById.get(selectedId) ?? null);
   const summary = preview === null ? null : previewSummary(preview, titleById);
@@ -431,6 +441,7 @@ export function TimelineBoard({ timeline, areas, projects, today }: TimelineBoar
                     onPointerDown={onPointerDown}
                     onPointerMove={onPointerMove}
                     onPointerUp={onPointerUp}
+                    onPointerCancel={onPointerCancel}
                     onKeyDown={onBarKeyDown}
                   />
                 )),
@@ -686,6 +697,7 @@ function Bar({
   onPointerDown,
   onPointerMove,
   onPointerUp,
+  onPointerCancel,
   onKeyDown,
 }: {
   row: TimelineRow;
@@ -698,6 +710,7 @@ function Bar({
   onPointerDown: (event: React.PointerEvent, row: TimelineRow) => void;
   onPointerMove: (event: React.PointerEvent, row: TimelineRow) => void;
   onPointerUp: (event: React.PointerEvent, row: TimelineRow) => void;
+  onPointerCancel: () => void;
   onKeyDown: (event: React.KeyboardEvent, row: TimelineRow) => void;
 }) {
   const x = xOf(scale, row.start) + dragDelta * scale.dayWidth;
@@ -718,6 +731,9 @@ function Bar({
       }}
       onPointerUp={(event) => {
         onPointerUp(event, row);
+      }}
+      onPointerCancel={() => {
+        onPointerCancel();
       }}
       onKeyDown={(event) => {
         onKeyDown(event, row);

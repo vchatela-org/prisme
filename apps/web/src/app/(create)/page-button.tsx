@@ -7,6 +7,7 @@ import { useState, useTransition } from 'react';
 import type { PageTemplates } from '@/lib/contracts';
 import { pageTemplateHint, templateChoice, type PageState } from '@/lib/create-view';
 import { requestInitiativePage } from './create-actions';
+import { settled } from '@/lib/settled';
 
 /**
  * ADR-0011's page button, in the place the ADR puts it: the initiative detail
@@ -84,7 +85,7 @@ export function PageButton({
       { mode: 'create'; templateId?: string | undefined } | { mode: 'link'; externalId: string },
   ): void => {
     startTransition(async () => {
-      const result = await requestInitiativePage({ initiativeId, page });
+      const result = await settled(requestInitiativePage)({ initiativeId, page });
       toast({
         title: result.title,
         description: result.description,

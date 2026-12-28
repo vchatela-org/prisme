@@ -5,6 +5,7 @@ import { Play } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useTransition } from 'react';
 import { transitionInitiative } from '@/lib/actions';
+import { settled } from '@/lib/settled';
 
 /**
  * Accepting a suggestion: one click moves it to `now`.
@@ -26,7 +27,7 @@ export function StartButton({ id, title }: { id: string; title: string }) {
       aria-label={`Start ${title}: move it to now`}
       onClick={() => {
         startTransition(async () => {
-          const result = await transitionInitiative({ id, to: 'now' });
+          const result = await settled(transitionInitiative)({ id, to: 'now' });
           if (result.ok) {
             toast({ title: 'Started. It is in flight now.', tone: 'success' });
             router.refresh();

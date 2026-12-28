@@ -32,6 +32,7 @@ import {
   saveDateProperty,
   type SettingsResult,
 } from '../settings-actions';
+import { settled } from '@/lib/settled';
 
 type Row = Binding & { readonly href: string | null };
 
@@ -84,7 +85,7 @@ function BindingEditor({ binding }: { binding: Row }) {
 
   const submit = (externalId: string | null): void => {
     startTransition(async () => {
-      const result = await saveBinding({ role: binding.role, externalId });
+      const result = await settled(saveBinding)({ role: binding.role, externalId });
       toast({
         title: result.title,
         description: result.description,
@@ -182,13 +183,13 @@ function BindingEditor({ binding }: { binding: Row }) {
         role={binding.role}
         choice={dateChoice(binding)}
         copy={DATE_COLUMN}
-        save={saveDateProperty}
+        save={settled(saveDateProperty)}
       />
       <ColumnPicker
         role={binding.role}
         choice={areaChoice(binding)}
         copy={AREA_COLUMN}
-        save={saveAreaProperty}
+        save={settled(saveAreaProperty)}
       />
     </div>
   );

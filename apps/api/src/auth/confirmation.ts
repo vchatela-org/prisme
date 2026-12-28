@@ -42,6 +42,8 @@ export const CONFIRMATION_PREFIX = 'prisme_cnf_';
 /** Two minutes: long enough for a human to read a diff, short enough to be a window. */
 export const CONFIRMATION_TTL_SECONDS = 120;
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 const SHAPE = new RegExp(`^${CONFIRMATION_PREFIX}([A-Za-z0-9_-]{16})\\.([A-Za-z0-9_-]{43})$`);
 
 /**
@@ -139,6 +141,12 @@ export function createConfirmationService(
         expiresAt,
         consumedAt: null,
       });
+
+      // Rows are only ever read by their id, so nothing is lost by dropping them,
+      // but nothing else removes them either. A confirmation expired for a day
+      // still answers 'expired' rather than 'unknown'; older ones are cleared
+      // here, each time a new one is issued.
+      await options.store.deleteExpiredConfirmations(new Date(issuedAt.getTime() - DAY_MS));
 
       return { token, expiresAt, diffHash: input.diffHash };
     },

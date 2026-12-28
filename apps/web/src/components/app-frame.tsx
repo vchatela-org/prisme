@@ -4,7 +4,6 @@ import {
   AppShell,
   CommandPalette,
   ThemeToggle,
-  ToastProvider,
   type NavGroup,
   type PaletteCommand,
 } from '@prisme/ui';
@@ -321,7 +320,7 @@ export function AppFrame({ children, inboxCount, banner, headerRight }: AppFrame
   );
 
   return (
-    <ToastProvider>
+    <>
       <AppShell
         nav={nav}
         linkAs={Link}
@@ -339,6 +338,6 @@ export function AppFrame({ children, inboxCount, banner, headerRight }: AppFrame
       </AppShell>
       <CommandPalette commands={commands} />
       <CaptureDialog open={capturing} onOpenChange={setCapturing} />
-    </ToastProvider>
+    </>
   );
 }
