@@ -5,6 +5,7 @@ import { RefreshCw } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useTransition } from 'react';
 import { forceSync, rescoreAll } from '@/lib/actions';
+import { isUnanswered, settled } from '@/lib/settled';
 
 /**
  * Sync state in the header, and the two buttons that do something about it.
@@ -60,13 +61,14 @@ export function SyncBar({ lastRunAt, now, unresolvedConflicts, enabled }: SyncBa
           ? {
               onForce: () => {
                 startSync(async () => {
-                  const result = await forceSync();
+                  const result = await settled(forceSync)();
                   toast(
                     result.ok
                       ? { title: 'Sync', description: result.message, tone: 'info' }
                       : { title: result.title, description: result.description, tone: 'error' },
                   );
-                  router.refresh();
+                  // Not when no answer came: a refresh would reload the page and lose what is typed.
+                  if (!isUnanswered(result)) router.refresh();
                 });
               },
             }
@@ -79,13 +81,14 @@ export function SyncBar({ lastRunAt, now, unresolvedConflicts, enabled }: SyncBa
         disabled={rescoring}
         onClick={() => {
           startRescore(async () => {
-            const result = await rescoreAll();
+            const result = await settled(rescoreAll)();
             toast(
               result.ok
                 ? { title: 'Re-scored', description: result.message, tone: 'success' }
                 : { title: result.title, description: result.description, tone: 'error' },
             );
-            router.refresh();
+            // Not when no answer came: a refresh would reload the page and lose what is typed.
+            if (!isUnanswered(result)) router.refresh();
           });
         }}
       >

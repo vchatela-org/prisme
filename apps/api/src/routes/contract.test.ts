@@ -88,6 +88,21 @@ describe('every route declares a scope', () => {
   });
 });
 
+describe('a write body refuses only what it does not accept', () => {
+  it('never lists as read-only a field its own schema accepts', () => {
+    for (const route of routes) {
+      if (route.body === undefined) continue;
+      const shape = (route.body.schema as { shape?: Record<string, unknown> }).shape;
+      expect(shape, `${route.operationId} has an object body`).toBeDefined();
+      for (const field of Object.keys(shape ?? {})) {
+        expect(route.body.readOnly, `${route.operationId} accepts ${field}`).not.toHaveProperty(
+          field,
+        );
+      }
+    }
+  });
+});
+
 describe('an unconfigured instance serves nothing', () => {
   const app = createApp({
     config: TEST_CONFIG,

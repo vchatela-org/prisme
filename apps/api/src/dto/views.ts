@@ -245,6 +245,15 @@ const bucketPointDto = z.object({
   value: z.number(),
 });
 
+/**
+ * An adherence point. `null` when the ritual had no opportunity in the bucket,
+ * so the chart draws a gap there; a missed bucket (0 of n) is a 0, not a gap.
+ */
+const adherencePointDto = z.object({
+  periodStart: calendarDate,
+  value: z.number().nullable(),
+});
+
 export const kpiDto = z.object({
   from: calendarDate,
   to: calendarDate,
@@ -272,7 +281,7 @@ export const kpiDto = z.object({
       ritualId: entityId,
       name: z.string(),
       targetAdherencePct: percentage,
-      points: z.array(bucketPointDto),
+      points: z.array(adherencePointDto),
     }),
   ),
   /**

@@ -40,6 +40,7 @@ import {
   toggleAll,
   type SelectionState,
 } from '@/lib/selection';
+import { isUnanswered, settled } from '@/lib/settled';
 
 /**
  * A status cell.
@@ -284,12 +285,14 @@ export function BacklogTable({
               onClick={() => {
                 const ids = [...selection.ids];
                 startTransition(async () => {
-                  const result = await transitionMany(ids, bulkStatus);
+                  const result = await settled(transitionMany)(ids, bulkStatus);
                   toast(
                     result.ok
                       ? { title: result.message, tone: 'success' }
                       : { title: result.title, description: result.description, tone: 'error' },
                   );
+                  // No answer: keep the selection, and do not reload the page.
+                  if (isUnanswered(result)) return;
                   setSelection(EMPTY_SELECTION);
                   router.refresh();
                 });

@@ -156,6 +156,63 @@ export function createCatalogueService(
     }
   }
 
+  /**
+   * One location is a project, and a section within it when one is named. An
+   * absent section and an empty one are the same location.
+   */
+  function locationOf(mapping: AreaMappingInput): string {
+    return JSON.stringify([mapping.externalProjectId, mapping.externalSectionId ?? '']);
+  }
+
+  /**
+   * A location belongs to one area: named twice in one request, or already
+   * held by another area, is refused rather than stored as two answers to
+   * "which area is this work in".
+   */
+  async function assertLocationsAreFree(
+    key: string,
+    mappings: readonly AreaMappingInput[],
+  ): Promise<void> {
+    const named = new Set<string>();
+    for (const mapping of mappings) {
+      const location = locationOf(mapping);
+      if (named.has(location)) {
+        throw new ApiError('unprocessable', 'the same location is named twice');
+      }
+      named.add(location);
+    }
+
+    const heldBy = new Map<string, string>();
+    for (const mapping of await store.areas.mappings()) {
+      if (mapping.areaKey !== key) {
+        heldBy.set(
+          locationOf({
+            externalProjectId: mapping.externalProjectId,
+            externalSectionId: mapping.externalSectionId ?? undefined,
+          }),
+          mapping.areaKey,
+        );
+      }
+    }
+    for (const location of named) {
+      const holder = heldBy.get(location);
+      if (holder !== undefined) {
+        throw new ApiError(
+          'conflict',
+          `that location is already mapped to ${holder} — one location belongs to one area`,
+        );
+      }
+    }
+  }
+
+  /** Only the Run lane is budgeted in hours; the others have nothing to budget. */
+  function assertBudgetFits(kind: string, runBudgetHoursPerWeek: number | null | undefined): void {
+    if (runBudgetHoursPerWeek === undefined || runBudgetHoursPerWeek === null) return;
+    if (kind !== 'run') {
+      throw new ApiError('unprocessable', 'only the Run lane has a budget in hours per week');
+    }
+  }
+
   async function weightsFor(year: number): Promise<AreaWeightsShape> {
     const [records, areas] = await Promise.all([store.areas.weights(), store.areas.list()]);
     const weights: AreaWeight[] = records.map((record) => ({
@@ -206,13 +263,17 @@ export function createCatalogueService(
         throw new ApiError('conflict', `an area with the key ${input.key} already exists`);
       }
       await assertPageIsFree(input.key, input.externalPageId);
+      assertBudgetFits(input.kind, input.runBudgetHoursPerWeek);
       await assertNoInbox(input.mappings);
+      await assertLocationsAreFree(input.key, input.mappings);
       await store.areas.create(input);
       return areaOrThrow(input.key);
     },
 
     async updateArea(key: string, input: UpdateAreaRequest): Promise<AreaDtoShape> {
       await assertPageIsFree(key, input.externalPageId);
+      const current = await store.areas.get(key);
+      if (current !== undefined) assertBudgetFits(current.kind, input.runBudgetHoursPerWeek);
       const updated = await store.areas.update(key, input);
       if (updated === undefined) throw notFound('area', key);
       return areaOrThrow(key);
@@ -222,6 +283,7 @@ export function createCatalogueService(
       const existing = await store.areas.get(key);
       if (existing === undefined) throw notFound('area', key);
       await assertNoInbox(mappings);
+      await assertLocationsAreFree(key, mappings);
       await store.areas.replaceMappings(key, mappings);
       return areaOrThrow(key);
     },
@@ -278,6 +340,10 @@ export function createCatalogueService(
     },
 
     async updateProject(id: string, input: UpdateProjectRequest): Promise<ProjectDtoShape> {
+      if (input.areaKey !== undefined) {
+        const area = await store.areas.get(input.areaKey);
+        if (area === undefined) throw notFound('area', input.areaKey);
+      }
       const record = await store.projects.update(id, input);
       if (record === undefined) throw notFound('project', id);
       return toProjectDto(record);

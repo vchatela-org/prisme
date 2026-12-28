@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import type { WipLimits } from '@/lib/contracts';
 import { setWipLimits } from './settings-actions';
+import { settled } from '@/lib/settled';
 
 /**
  * The work-in-progress limits (ADR-0036): two numbers within the bounds the
@@ -32,7 +33,7 @@ export function WipLimitsForm({ limits }: { limits: WipLimits }) {
 
   const save = (): void => {
     startTransition(async () => {
-      const result = await setWipLimits({ maxNow, maxNowPerArea });
+      const result = await settled(setWipLimits)({ maxNow, maxNowPerArea });
       toast({
         title: result.title,
         description: result.description,

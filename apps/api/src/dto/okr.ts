@@ -9,6 +9,8 @@ import {
   objectiveType,
   page,
   percentage,
+  requestInstant,
+  wholePercentage,
 } from './common.js';
 import { KEY_RESULT_READ_ONLY, OBJECTIVE_READ_ONLY } from './ownership.js';
 
@@ -99,7 +101,7 @@ export const MeasurementListDto = named(
   z.object({ keyResultId: entityId, items: z.array(measurementDto) }),
 );
 
-const PERIOD = /^\d{4}(-\d{2})?$/;
+const PERIOD = /^\d{4}(-(0[1-9]|1[0-2]))?$/;
 
 export const createObjectiveBody = defineWrite(
   'CreateObjective',
@@ -147,7 +149,7 @@ export const createKeyResultBody = defineWrite(
     subObjective: z.string().trim().min(1).max(200).optional(),
     target: z.number(),
     unit: z.string().min(1).max(50),
-    progressSelf: percentage.default(0),
+    progressSelf: wholePercentage.default(0),
     servedBy: z.array(entityId).default([]),
   }),
   KEY_RESULT_READ_ONLY,
@@ -161,7 +163,7 @@ export const updateKeyResultBody = defineWrite(
     subObjective: z.string().trim().min(1).max(200).nullable().optional(),
     target: z.number().optional(),
     unit: z.string().min(1).max(50).optional(),
-    progressSelf: percentage.optional(),
+    progressSelf: wholePercentage.optional(),
     servedBy: z.array(entityId).optional(),
   }),
   KEY_RESULT_READ_ONLY,
@@ -177,7 +179,7 @@ export const createMeasurementBody = defineWrite(
   'CreateMeasurement',
   z.strictObject({
     value: z.number(),
-    observedAt: instant.optional(),
+    observedAt: requestInstant.optional(),
     note: z.string().min(1).max(500).optional(),
   }),
 );

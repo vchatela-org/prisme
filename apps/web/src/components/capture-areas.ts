@@ -22,9 +22,13 @@ export interface CaptureAreaChoice {
   readonly mapped: boolean;
 }
 
-export async function loadAreasForCapture(): Promise<readonly CaptureAreaChoice[]> {
+/**
+ * `null` when the read failed. An empty list would read as "no area is mapped"
+ * and send the person to fix a mapping that is fine.
+ */
+export async function loadAreasForCapture(): Promise<readonly CaptureAreaChoice[] | null> {
   const areas = await apiFetch({ path: '/areas', schema: areaListSchema });
-  if (!areas.ok) return [];
+  if (!areas.ok) return null;
 
   return areas.data.items
     .filter((area) => area.kind === 'area')

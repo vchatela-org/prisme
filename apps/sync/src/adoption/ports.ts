@@ -1,3 +1,4 @@
+import type { RoleKey } from '@prisme/connectors';
 import type { AreaPageIndex } from './area-relation.js';
 import type { AuditableEntity } from './coverage.js';
 import type { Candidate, DecidedSet, MatchTarget } from './types.js';
@@ -73,8 +74,18 @@ export interface AdoptionStore {
    * what the world looks like *now*, and a merge would leave rows describing
    * objects that no longer exist. A candidate for a deleted task is a question
    * nobody can answer.
+   *
+   * The one exception is `unreadRoles`: the document stores that were asked and
+   * did not answer (an outage, a refused credential). Their rows are kept, since
+   * a store that did not answer says nothing about its pages, and the rows of
+   * every other store, and every task and project row, are replaced. Empty when
+   * every store was read or was never bound.
    */
-  replaceCandidates(candidates: readonly Candidate[], scannedAt: Date): Promise<void>;
+  replaceCandidates(
+    candidates: readonly Candidate[],
+    scannedAt: Date,
+    unreadRoles: readonly RoleKey[],
+  ): Promise<void>;
 
   /**
    * The takeaway mirror, from a read of the takeaways store (G10).

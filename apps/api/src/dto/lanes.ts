@@ -8,6 +8,7 @@ import {
   page,
   percentage,
   ritualCadence,
+  wholePercentage,
 } from './common.js';
 import { RITUAL_READ_ONLY, TAKEAWAY_READ_ONLY } from './ownership.js';
 
@@ -164,7 +165,7 @@ export const createRitualBody = defineWrite(
     name: z.string().min(1).max(200),
     areaKey,
     cadence: ritualCadence,
-    targetAdherencePct: percentage,
+    targetAdherencePct: wholePercentage,
     externalPageId: z.string().min(1).max(200).optional(),
     /** The recurring task to measure it from. Refused with `409` if another entity holds it. */
     externalTaskId: z.string().min(1).max(200).optional(),
@@ -179,7 +180,7 @@ export const updateRitualBody = defineWrite(
   z.strictObject({
     name: z.string().min(1).max(200).optional(),
     cadence: ritualCadence.optional(),
-    targetAdherencePct: percentage.optional(),
+    targetAdherencePct: wholePercentage.optional(),
     externalPageId: z.string().min(1).max(200).nullable().optional(),
     /** Another task replaces the one before; `null` unties it. `409` if another entity holds it. */
     externalTaskId: z.string().min(1).max(200).nullable().optional(),

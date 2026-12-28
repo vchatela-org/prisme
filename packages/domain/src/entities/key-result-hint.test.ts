@@ -92,6 +92,18 @@ describe('a title an objective already has', () => {
     ).toEqual(['objective_title']);
   });
 
+  it('is not hinted for a title with nothing left once folded, such as an emoji alone', () => {
+    // Both fold to the empty string, so they would match on nothing real.
+    const emojiObjective: KeyResultHintObjective = {
+      title: '🎯',
+      areaKey: 'health',
+      status: 'active',
+    };
+    expect(
+      keyResultHints(subjectOf({ title: '✨', areaKey: 'health' }), [emojiObjective], TODAY),
+    ).toEqual([]);
+  });
+
   it('is not hinted in another area', () => {
     expect(
       keyResultHints(subjectOf({ title: 'Be fitter', areaKey: 'home' }), [BE_FITTER], TODAY),

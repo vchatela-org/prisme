@@ -643,14 +643,14 @@ const recordReviewDecision = defineWriteTool({
     };
   },
   async execute(input, _plan, context) {
-    const session = await context.services.ops.getReview(input.reviewId);
+    // Appended and merged in the store, in one statement: reading the session
+    // first and writing the whole list back lost any decision a parallel call
+    // had added in between.
     const updated = await context.services.ops.updateReview(
       input.reviewId,
       {
-        decisions:
-          input.decision === undefined ? undefined : [...session.decisions, input.decision],
-        checklist:
-          input.checklist === undefined ? undefined : { ...session.checklist, ...input.checklist },
+        appendDecision: input.decision,
+        mergeChecklist: input.checklist,
         complete: input.complete,
       },
       context.now,

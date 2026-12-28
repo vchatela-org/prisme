@@ -6,6 +6,7 @@ import { useTransition } from 'react';
 import { CADENCE_LABELS } from '@/lib/review-wizard';
 import type { ReviewCadence } from '@/lib/contracts';
 import { openReview } from './review-actions';
+import { settled } from '@/lib/settled';
 
 /** Open a session and land on its first step. */
 export function OpenReviewButton({
@@ -21,7 +22,7 @@ export function OpenReviewButton({
 
   const start = (): void => {
     startTransition(async () => {
-      const result = await openReview({ cadence });
+      const result = await settled(openReview)({ cadence });
 
       if (!result.ok) {
         toast({ title: result.title, description: result.description, tone: 'error' });

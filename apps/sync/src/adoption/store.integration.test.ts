@@ -186,6 +186,31 @@ describeOrSkip('the adoption store against PostgreSQL', () => {
       expect(await store().loadTargets()).toEqual([]);
     });
 
+    it('offers a ritual only the link it still lacks, and none once fulfilled by a review', async () => {
+      const [withTask] = await client<{ id: string }[]>`
+        insert into ritual (name, area_key, cadence, target_adherence_pct)
+        values ('Invented habit with a task', 'home', 'weekly', 80)
+        returning id::text`;
+      await client`
+        insert into entity_external_ref (prisme_id, prisme_kind, kind, external_id)
+        values (${(withTask as { id: string }).id}, 'ritual', 'task', 'ext-habit-task')`;
+      const [withPage] = await client<{ id: string }[]>`
+        insert into ritual (name, area_key, cadence, target_adherence_pct, external_page_id)
+        values ('Invented habit with a page', 'home', 'weekly', 80, 'page-invented-habit')
+        returning id::text`;
+      await client`
+        insert into ritual (name, area_key, cadence, target_adherence_pct, external_page_id,
+                            fulfilled_by_review)
+        values ('Invented review', 'home', 'weekly', 80, 'page-invented-review', true)`;
+
+      const targets = await store().loadTargets();
+      const accepted = (id: string) => targets.find((target) => target.prismeId === id)?.accepts;
+
+      expect(accepted((withTask as { id: string }).id)).toEqual(['page']);
+      expect(accepted((withPage as { id: string }).id)).toEqual(['task']);
+      expect(targets.filter((target) => target.kind === 'ritual')).toHaveLength(2);
+    });
+
     it('excludes an objective that already has its page, or a link naming it', async () => {
       // The reconciler never binds an objective, so its own page link and the
       // ledger are what say it is answered.
@@ -375,6 +400,7 @@ describeOrSkip('the adoption store against PostgreSQL', () => {
           ),
         ],
         at,
+        [],
       );
 
       const rows = await client<
@@ -387,8 +413,8 @@ describeOrSkip('the adoption store against PostgreSQL', () => {
     });
 
     it('replaces wholesale, so a candidate for a vanished object does not survive', async () => {
-      await store().replaceCandidates([candidateOf({ externalId: 'ext-gone' })], at);
-      await store().replaceCandidates([candidateOf({ externalId: 'ext-still-here' })], at);
+      await store().replaceCandidates([candidateOf({ externalId: 'ext-gone' })], at, []);
+      await store().replaceCandidates([candidateOf({ externalId: 'ext-still-here' })], at, []);
 
       const rows = await client<{ external_id: string }[]>`
         select external_id from adoption_candidate`;
@@ -396,15 +422,15 @@ describeOrSkip('the adoption store against PostgreSQL', () => {
     });
 
     it('empties the mirror when a scan finds nothing', async () => {
-      await store().replaceCandidates([candidateOf()], at);
-      await store().replaceCandidates([], at);
+      await store().replaceCandidates([candidateOf()], at, []);
+      await store().replaceCandidates([], at, []);
       expect(await client`select 1 from adoption_candidate`).toHaveLength(0);
     });
 
     it('leaves the previous answer intact when a scan fails half way', async () => {
       // One transaction: a failed write must not leave half a new mirror. The
       // second call violates the area foreign key, so it rolls back.
-      await store().replaceCandidates([candidateOf({ externalId: 'ext-first' })], at);
+      await store().replaceCandidates([candidateOf({ externalId: 'ext-first' })], at, []);
 
       await expect(
         store().replaceCandidates(
@@ -413,12 +439,79 @@ describeOrSkip('the adoption store against PostgreSQL', () => {
             candidateOf({ externalId: 'ext-bad', areaKey: 'no-such-area' }),
           ],
           at,
+          [],
         ),
       ).rejects.toThrow();
 
       const rows = await client<{ external_id: string }[]>`
         select external_id from adoption_candidate`;
       expect(rows.map((row) => row.external_id)).toEqual(['ext-first']);
+    });
+
+    it('keeps the rows of a store that did not answer, and replaces every other row', async () => {
+      await store().replaceCandidates(
+        [
+          candidateOf({
+            kind: 'page',
+            externalId: 'page-kept',
+            role: 'objectives_db',
+            areaKey: 'home',
+          }),
+          candidateOf({
+            kind: 'page',
+            externalId: 'page-other',
+            role: 'takeaways_db',
+            areaKey: 'home',
+          }),
+          candidateOf({ externalId: 'task-gone' }),
+        ],
+        at,
+        [],
+      );
+
+      await store().replaceCandidates([candidateOf({ externalId: 'task-new' })], at, [
+        'objectives_db',
+      ]);
+
+      const rows = await client<{ external_id: string; source_role: string | null }[]>`
+        select external_id, source_role from adoption_candidate order by external_id`;
+      expect(rows).toEqual([
+        { external_id: 'page-kept', source_role: 'objectives_db' },
+        { external_id: 'task-new', source_role: null },
+      ]);
+    });
+
+    it('replaces a kept row that the scan finds again, without a key collision', async () => {
+      await store().replaceCandidates(
+        [
+          candidateOf({
+            kind: 'page',
+            externalId: 'page-twice',
+            role: 'objectives_db',
+            areaKey: 'home',
+          }),
+        ],
+        at,
+        [],
+      );
+
+      await store().replaceCandidates(
+        [
+          candidateOf({
+            kind: 'page',
+            externalId: 'page-twice',
+            role: 'objectives_db',
+            areaKey: 'home',
+            title: 'Invented renamed page',
+          }),
+        ],
+        at,
+        ['objectives_db'],
+      );
+
+      const rows = await client<{ external_id: string; title: string }[]>`
+        select external_id, title from adoption_candidate`;
+      expect(rows).toEqual([{ external_id: 'page-twice', title: 'Invented renamed page' }]);
     });
 
     it('writes a page’s store and period, and neither on a task', async () => {
@@ -435,6 +528,7 @@ describeOrSkip('the adoption store against PostgreSQL', () => {
           candidateOf({ externalId: 'task-1' }),
         ],
         at,
+        [],
       );
 
       const rows = await client<
@@ -468,6 +562,7 @@ describeOrSkip('the adoption store against PostgreSQL', () => {
           }),
         ],
         at,
+        [],
       );
       const rows = await client<{ area_key: string | null; source_role: string | null }[]>`
         select area_key, source_role from adoption_candidate`;
@@ -479,6 +574,7 @@ describeOrSkip('the adoption store against PostgreSQL', () => {
         store().replaceCandidates(
           [candidateOf({ kind: 'page', startsOn: '2024-12-31', endsOn: '2024-01-01' })],
           at,
+          [],
         ),
       ).rejects.toThrow(/a_period_runs_forward/);
     });
@@ -486,7 +582,7 @@ describeOrSkip('the adoption store against PostgreSQL', () => {
     it('accepts a candidate outside every mapped area', async () => {
       // Not an error: an object no area covers is a finding the report shows,
       // and a scan that refused to record it would hide the finding.
-      await store().replaceCandidates([candidateOf({ areaKey: undefined })], at);
+      await store().replaceCandidates([candidateOf({ areaKey: undefined })], at, []);
       const rows = await client<{ area_key: string | null }[]>`
         select area_key from adoption_candidate`;
       expect(rows[0]?.area_key).toBeNull();

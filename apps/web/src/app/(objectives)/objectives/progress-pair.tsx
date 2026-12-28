@@ -7,6 +7,7 @@ import { useState, useTransition } from 'react';
 import type { KeyResult } from '@/lib/contracts';
 import { divergenceOf, looksLikeAHabit } from '@/lib/objectives-view';
 import { setKeyResultProgress } from './objective-actions';
+import { settled } from '@/lib/settled';
 
 /**
  * One key result, with both progress numbers side by side.
@@ -72,7 +73,7 @@ export function ProgressPair({
   const save = (): void => {
     if (!changed) return;
     startTransition(async () => {
-      const result = await setKeyResultProgress({
+      const result = await settled(setKeyResultProgress)({
         keyResultId: keyResult.id,
         objectiveId,
         progressSelf: value,

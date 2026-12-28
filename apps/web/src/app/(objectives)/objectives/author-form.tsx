@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import type { ObjectiveType } from '@/lib/contracts';
 import { authorObjective } from './objective-actions';
+import { settled } from '@/lib/settled';
 
 export interface AreaChoice {
   readonly key: string;
@@ -60,7 +61,7 @@ export function AuthorObjectiveForm({
 
   const submit = (): void => {
     startTransition(async () => {
-      const result = await authorObjective({
+      const result = await settled(authorObjective)({
         title: title.trim(),
         type,
         period: period.trim(),

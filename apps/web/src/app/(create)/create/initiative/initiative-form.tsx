@@ -18,6 +18,7 @@ import type { KeyResultChoice } from '@/lib/nudge-view';
 import { createInitiative } from '../../create-actions';
 import { PageChoice, type PageDecision } from '../../page-choice';
 import { SearchBeforeCreate } from '../../search-before-create';
+import { settled } from '@/lib/settled';
 
 export interface AreaChoice {
   readonly key: string;
@@ -126,7 +127,7 @@ export function NewInitiativeForm({
   const submit = (): void => {
     if (!ready) return;
     startTransition(async () => {
-      const result = await createInitiative({
+      const result = await settled(createInitiative)({
         title: title.trim(),
         areaKey,
         value: estimates.value,

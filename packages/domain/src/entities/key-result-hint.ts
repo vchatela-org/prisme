@@ -88,8 +88,11 @@ export function keyResultHints(
     }
   }
 
+  // A title with nothing left after folding (only an emoji, say) is no title to
+  // match, and would match every objective whose title folds the same way.
   const title = normaliseTitle(initiative.title);
   if (
+    title !== '' &&
     objectives.some(
       (objective) =>
         objective.areaKey === initiative.areaKey &&

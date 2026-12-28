@@ -156,3 +156,27 @@ parked. #296, #297, #298 and #299 were all still open.
 **Follow-ups.** Unchanged. *Human:* merge #296, close #299, review #297 in any order, then merge this
 pull request. *Next scheduled run:* cut the pending version once #296 is on `main` and `main` is green.
 Its notes must cover #300, including the behaviour changes that pull request lists.
+
+## Addendum — 2026-12-28 — `v0.28.4` went out without #296, `v0.28.5` pending
+
+The next scheduled run found no open Dependabot pull request, so no subagent ran and nothing was
+parked. #296, #297, #298 and #299 were all still open.
+
+- **`v0.28.4` is taken.** It was cut on 2026-12-27 on `13a7235`, with the fixes of #300 to #305 and
+  without #296. The 2026-12-25 addendum allowed for this. That version has its GitHub Release and its
+  register row, so this run had nothing to repair.
+- **The pending version is now `v0.28.5`**, still a patch and still waiting on one merge, #296. It
+  holds the `radix-ui` move only: `v0.28.4` already carries the sync fixes. The row in `STATUS.md` is
+  renumbered, and `v0.28.3` keeps the row that only this branch has.
+- **Release decision for 2026-12-28: nothing to release.** Since `v0.28.4`, `main` has gained one
+  documentation row, and `facts.sh` computes `none`.
+- **#296 was refreshed on the new `main`**, because its last green predated #301 to #306. No conflict,
+  and the diff is still the `radix-ui` move alone.
+- **#296 stays at 1.9.1, although 1.10.1 is out.** 1.10.1 was published on 2026-12-27 and is inside the
+  2-day cooldown `.github/dependabot.yml` applies to npm. It moves the same five patched packages, so
+  the patches have to be regenerated again and Dependabot is expected to fail on it in the same way.
+
+**Follow-ups.** *Human:* merge #296, close #299, review #297 in any order, then merge this pull
+request. *Next scheduled run:* cut `v0.28.5` once #296 is on `main` and `main` is green, by following
+`/release` §3–§6, and replace the pending row. Then integrate `radix-ui` 1.10.x by hand, as in #296,
+once it is past the cooldown.

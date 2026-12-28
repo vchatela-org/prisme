@@ -3,6 +3,7 @@ import { fuzzyMatch, FUZZY_THRESHOLD, roundSimilarity } from './similarity.js';
 import {
   RULE_CONFIDENCE,
   type Classification,
+  type ExternalKind,
   type ExternalObject,
   type MatchTarget,
   type Proposal,
@@ -64,7 +65,10 @@ export function indexTargets(targets: readonly MatchTarget[]): TargetIndex {
   const byId = new Map<string, MatchTarget>();
   for (const target of targets) {
     push(byExact, exactForm(target.title), target);
-    push(byNormalised, normalise(target.title), target);
+    // A title with no letter or digit (only an emoji, say) normalises to the
+    // empty string, and every such title would then match every other one.
+    const normalised = normalise(target.title);
+    if (normalised !== '') push(byNormalised, normalised, target);
     byId.set(target.prismeId, target);
   }
   return { all: targets, byExact, byNormalised, byId };
@@ -80,7 +84,16 @@ export function indexTargets(targets: readonly MatchTarget[]): TargetIndex {
  * one.
  */
 function comparable(object: ExternalObject, target: MatchTarget): boolean {
-  return object.areaKey === target.areaKey && object.closed === target.closed;
+  return (
+    object.areaKey === target.areaKey &&
+    object.closed === target.closed &&
+    (target.accepts === undefined || target.accepts.includes(object.kind))
+  );
+}
+
+/** Whether a target may take a link of this external kind at all. */
+function accepts(target: MatchTarget, kind: ExternalKind): boolean {
+  return target.accepts === undefined || target.accepts.includes(kind);
 }
 
 /**
@@ -118,11 +131,12 @@ export function resolve(
   // Rule 1 — the mapping the workspace already carried (Guard 4). Certain, and
   // the only rule whose result a machine may apply on its own.
   const mapped = object.mappedPrismeId;
-  if (mapped !== undefined && targets.byId.has(mapped)) {
+  const mappedTarget = mapped === undefined ? undefined : targets.byId.get(mapped);
+  if (mappedTarget !== undefined && accepts(mappedTarget, object.kind)) {
     return {
       rule: 'existing_mapping',
       confidence: RULE_CONFIDENCE.existing_mapping,
-      prismeId: mapped,
+      prismeId: mappedTarget.prismeId,
     };
   }
 
@@ -136,12 +150,13 @@ export function resolve(
     };
   }
 
-  // Rule 3 — case, accents, punctuation and leading numbering folded away.
-  const relaxed = theOnlyOne(
-    targets.byNormalised.get(normalise(object.title)),
-    object,
-    classification,
-  );
+  // Rule 3 — case, accents, punctuation and leading numbering folded away. A
+  // title with nothing left after folding has no form to compare on.
+  const relaxedForm = normalise(object.title);
+  const relaxed =
+    relaxedForm === ''
+      ? undefined
+      : theOnlyOne(targets.byNormalised.get(relaxedForm), object, classification);
   if (relaxed !== undefined) {
     return {
       rule: 'normalised_title',
@@ -261,7 +276,7 @@ export function resolveAcrossKinds(
       key: normalise(object.title),
       use: 'byNormalised' as const,
     },
-  ];
+  ].filter((form) => form.use === 'byExact' || form.key !== '');
 
   for (const form of forms) {
     const keyResult = theOnlyOneOfKind(targets[form.use], form.key, object, 'key_result');

@@ -3,9 +3,11 @@
 import { Button, Card, Field, FieldHint, Input, Label, useToast } from '@prisme/ui';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
+import { parseDecimal } from '@/lib/decimal';
 import { AREA_KEY_PATTERN, keyFromName } from '@/lib/settings-view';
 import { createArea } from '../../settings-actions';
 import { ColourPicker } from '../colour-picker';
+import { settled } from '@/lib/settled';
 
 type Kind = 'area' | 'run' | 'signals';
 
@@ -30,15 +32,17 @@ export function NewAreaForm({
 
   const effectiveKey = keyTouched ? key : keyFromName(name);
   const keyValid = AREA_KEY_PATTERN.test(effectiveKey);
+  const budgetInvalid =
+    kind === 'run' && budget.trim() !== '' && !Number.isFinite(parseDecimal(budget));
 
   const submit = (): void => {
     startTransition(async () => {
-      const result = await createArea({
+      const result = await settled(createArea)({
         key: effectiveKey,
         name,
         kind,
         colorSlot: kind === 'area' ? colorSlot : null,
-        runBudgetHoursPerWeek: kind === 'run' && budget.trim() !== '' ? Number(budget) : null,
+        runBudgetHoursPerWeek: kind === 'run' && budget.trim() !== '' ? parseDecimal(budget) : null,
       });
       toast({
         title: result.title,
@@ -140,21 +144,24 @@ export function NewAreaForm({
           <Label htmlFor="new-budget">Hours per week for upkeep</Label>
           <Input
             id="new-budget"
-            type="number"
-            min={0}
-            max={168}
-            step={0.5}
+            inputMode="decimal"
             className="w-32"
             value={budget}
             onChange={(event) => {
               setBudget(event.target.value);
             }}
           />
+          {budgetInvalid ? (
+            <FieldHint tone="error">Write one number, such as 7.5 or 7,5.</FieldHint>
+          ) : null}
         </Field>
       ) : null}
 
       <div>
-        <Button onClick={submit} disabled={pending || name.trim() === '' || !keyValid}>
+        <Button
+          onClick={submit}
+          disabled={pending || name.trim() === '' || !keyValid || budgetInvalid}
+        >
           {pending ? 'Creating…' : 'Create and choose its locations'}
         </Button>
       </div>

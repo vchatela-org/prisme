@@ -18,6 +18,7 @@ import { useState, useTransition } from 'react';
 import type { RecurringTasks } from '@/lib/contracts';
 import { reviewCanFulfil, reviewName, ritualTaskChoice } from '@/lib/rituals-view';
 import { saveRitual } from './ritual-actions';
+import { settled } from '@/lib/settled';
 
 /** Radix refuses an empty item value, so "no task" needs a value of its own. */
 const NO_TASK = '__none__';
@@ -76,7 +77,7 @@ export function RitualForm({
 
   const submit = (): void => {
     startTransition(async () => {
-      const result = await saveRitual({ ...draft });
+      const result = await settled(saveRitual)({ ...draft });
       toast({
         title: result.title,
         description: result.description,

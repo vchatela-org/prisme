@@ -377,6 +377,48 @@ describe('rituals', () => {
     expect(state.adherence.get(`${ritual.id}/2026-09-14`)?.completions).toBe(0);
   });
 
+  it('counts a ritual done in a project with no area mapping, and still reports the gap', async () => {
+    // The project is in no area mapping, so every completion is a gap. The
+    // habit was still done each week, and adherence is counted by task.
+    const orphanHistory: readonly Completion[] = [
+      completion({
+        externalTaskId: 'o1',
+        completedAt: new Date('2026-09-08T09:00:00Z'),
+        projectId: 'p-orphan',
+      }),
+      completion({
+        externalTaskId: 'o1',
+        completedAt: new Date('2026-09-15T09:00:00Z'),
+        projectId: 'p-orphan',
+      }),
+      completion({
+        externalTaskId: 'o1',
+        completedAt: new Date('2026-09-22T09:00:00Z'),
+        projectId: 'p-orphan',
+      }),
+      completion({
+        externalTaskId: 'o1',
+        completedAt: new Date('2026-09-29T09:00:00Z'),
+        projectId: 'p-orphan',
+      }),
+    ];
+    const { store, state } = createFakeStore({
+      rituals: [{ ...ritual, cadence: 'weekly', externalTaskId: 'o1' }],
+    });
+
+    const result = await backfill({
+      ...options(),
+      store,
+      taskClient: createFakeTaskClient(orphanHistory).client,
+    });
+
+    expect(state.adherence.size).toBe(4);
+    for (const periodStart of ['2026-09-07', '2026-09-14', '2026-09-21', '2026-09-28']) {
+      expect(state.adherence.get(`${ritual.id}/${periodStart}`)?.completions).toBe(1);
+    }
+    expect(result.attribution.gaps.reduce((sum, gap) => sum + gap.completions, 0)).toBe(4);
+  });
+
   it('reports a ritual with no bound task rather than recording it as never done', async () => {
     const { store, state } = createFakeStore({
       rituals: [{ ...ritual, externalTaskId: undefined }],

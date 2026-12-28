@@ -1042,24 +1042,42 @@ export function createPostgresStore(client: Sql): ApiStore {
         return readInitiative(id);
       },
 
-      async setStatus(id: string, to: string, reason: string | undefined, at: Date): Promise<void> {
-        // `done` carries the day it finished: the table refuses the status
-        // without it, and a completion with no date is a KPI that cannot be
-        // drawn. A drop carries its reason for the same kind of reason — an
-        // unexplained drop is indistinguishable from a deletion.
-        await client`
-          update initiative set
-            status = ${to},
-            done_at = case
-                        when ${to}::text = 'done' then coalesce(done_at, ${stamp(at)}::date)
-                        else done_at
-                      end,
-            dropped_reason = case
-                               when ${to}::text = 'dropped' then coalesce(${reason ?? null}, dropped_reason)
-                               else dropped_reason
-                             end,
-            updated_at = now()
-          where id = ${id}::uuid`;
+      async setStatus(id, to, reason, at, actor): Promise<void> {
+        // The status and its event commit together: a failure between them must
+        // not leave a change with no record of it, and the lock is what keeps
+        // two requests from both reading the same `before`.
+        await client.begin(async (tx: Tx) => {
+          const rows = await tx<{ status: string }[]>`
+            select status from initiative where id = ${id}::uuid for update`;
+          const current = rows[0];
+          if (current === undefined || current.status === to) return;
+
+          // `done` carries the day it finished: the table refuses the status
+          // without it, and a completion with no date is a KPI that cannot be
+          // drawn. A drop carries its reason for the same kind of reason — an
+          // unexplained drop is indistinguishable from a deletion.
+          await tx`
+            update initiative set
+              status = ${to},
+              done_at = case
+                          when ${to}::text = 'done' and status <> 'done' then ${stamp(at)}::date
+                          when ${to}::text = 'done' then coalesce(done_at, ${stamp(at)}::date)
+                          else done_at
+                        end,
+              dropped_reason = case
+                                 when ${to}::text = 'dropped' then coalesce(${reason ?? null}, dropped_reason)
+                                 else dropped_reason
+                               end,
+              updated_at = now()
+            where id = ${id}::uuid`;
+
+          await tx`
+            insert into event_log
+              (kind, entity_kind, entity_id, field, before, after, actor, occurred_at)
+            values ('status_changed', 'initiative', ${id}, 'status',
+                    ${JSON.stringify(current.status)}::jsonb, ${JSON.stringify(to)}::jsonb,
+                    ${actor}, ${stamp(at)}::timestamptz)`;
+        });
       },
 
       /**
@@ -1821,11 +1839,31 @@ export function createPostgresStore(client: Sql): ApiStore {
         return row === undefined ? undefined : toTakeaway(row);
       },
 
-      async promoteTakeaway(id: string, initiativeId: string): Promise<void> {
-        // The link is prisme's; the takeaway itself is the document tool's and
-        // is not touched (docs/11-ownership.md §7).
-        await client`
-          update takeaway set promoted_to = ${initiativeId}::uuid where id = ${id}::uuid`;
+      async promoteTakeaway(id, input) {
+        // One transaction, and the takeaway's row lock is what a second promotion
+        // waits on: it then finds `promoted_to` set and is refused.
+        return client.begin(async (tx: Tx) => {
+          const rows = await tx<{ promoted_to: string | null }[]>`
+            select promoted_to::text from takeaway where id = ${id}::uuid for update`;
+          const takeaway = rows[0];
+          if (takeaway === undefined) return undefined;
+          if (takeaway.promoted_to !== null)
+            return { ok: false as const, refusal: 'already_promoted' as const };
+
+          const inserted = await tx<{ id: string }[]>`
+            insert into initiative
+              (title, area_key, status, value, time_criticality, risk, size, origin)
+            values (${input.title}, ${input.areaKey}, 'inbox', ${input.value},
+                    ${input.timeCriticality}, ${input.risk}, ${input.size}, 'created_in_prisme')
+            returning id::text`;
+          const initiativeId = (inserted[0] as { id: string }).id;
+
+          // The link is prisme's; the takeaway itself is the document tool's and
+          // is not touched (docs/11-ownership.md §7).
+          await tx`
+            update takeaway set promoted_to = ${initiativeId}::uuid where id = ${id}::uuid`;
+          return { ok: true as const, initiativeId };
+        });
       },
 
       async rituals(): Promise<readonly RitualRecord[]> {
@@ -1990,8 +2028,15 @@ export function createPostgresStore(client: Sql): ApiStore {
           update review_session set
             checklist = coalesce(${
               input.checklist === undefined ? null : JSON.stringify(input.checklist)
-            }::jsonb, checklist),
-            decisions = coalesce(${(input.decisions ?? null) as string[] | null}::text[], decisions),
+            }::jsonb, checklist) || ${
+              input.mergeChecklist === undefined ? '{}' : JSON.stringify(input.mergeChecklist)
+            }::jsonb,
+            decisions = case when ${input.appendDecision === undefined}
+                          then coalesce(${(input.decisions ?? null) as string[] | null}::text[], decisions)
+                          else array_append(
+                                 coalesce(${(input.decisions ?? null) as string[] | null}::text[], decisions),
+                                 ${input.appendDecision ?? null}::text)
+                        end,
             capacity_snapshot = coalesce(${
               input.capacitySnapshot === undefined ? null : JSON.stringify(input.capacitySnapshot)
             }::jsonb, capacity_snapshot),
@@ -2288,6 +2333,15 @@ export function createPostgresStore(client: Sql): ApiStore {
             for update`;
           const candidate = candidates[0];
           if (candidate === undefined) return undefined;
+          // The lock serialises two clicks; this is what the second one finds. The
+          // queue hides a linked object, so only a repeat gets here (guard 1).
+          const taken = await tx<{ one: number }[]>`
+            select 1 as one from entity_external_ref
+            where kind = ${candidate.external_kind} and external_id = ${candidate.external_id}
+            union all
+            select 1 from entity_link
+            where external_kind = ${candidate.external_kind} and external_id = ${candidate.external_id}`;
+          if (taken.length > 0) return { ok: false, refusal: 'already_linked' };
           const refusal = adoptRefusal(toCandidate(candidate));
           if (refusal !== undefined) return { ok: false, refusal };
           const period = objectivePeriodOf(candidate.starts_on, candidate.ends_on);

@@ -119,6 +119,15 @@ describeOrSkip('the objective success store against PostgreSQL', () => {
     });
   });
 
+  it('reads a chosen column whose list was never stored as an undefined format', async () => {
+    await bind(null, []);
+    await client`update role_binding set success_property = 'Invented column', number_properties = null`;
+    await expect(createObjectiveSuccessStore(client).loadSuccessColumn()).resolves.toEqual({
+      property: 'Invented column',
+      format: undefined,
+    });
+  });
+
   it('reads only objectives linked to a page, and writes and clears their figures', async () => {
     const linked = await objective('Walk every day', 'page-0001');
     const other = await objective('Swim a mile', 'page-0002');

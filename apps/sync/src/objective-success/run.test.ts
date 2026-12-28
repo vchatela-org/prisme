@@ -123,6 +123,21 @@ describe('reading the document tool’s success figure', () => {
     expect(recorded.cleared).toBe(1);
   });
 
+  it('leaves the stored figures alone when the store has never been checked', async () => {
+    // The format is unknown, not wrong: nothing has run the check that lists it.
+    // Clearing every figure here would be a loss caused by a check that never ran.
+    const { store, docClient, recorded, queries } = world({
+      column: { property: COLUMN, format: undefined },
+    });
+    const result = await readObjectiveSuccess({ mode: 'apply', store, docClient, now: () => NOW });
+    expect(result.reading).toEqual({ enabled: true });
+    expect(result.written).toBe(0);
+    expect(result.skipped).toContain('has not been checked');
+    expect(queries()).toBe(0);
+    expect(recorded.cleared).toBe(0);
+    expect(recorded.byId).toBeUndefined();
+  });
+
   it('refuses a column whose format is not a success figure, rather than guessing', async () => {
     const { store, docClient, queries } = world({ column: { property: COLUMN, format: 'euro' } });
     const result = await readObjectiveSuccess({ mode: 'plan', store, docClient, now: () => NOW });

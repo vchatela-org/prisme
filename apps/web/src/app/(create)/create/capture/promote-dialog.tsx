@@ -17,6 +17,7 @@ import {
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { promoteCapture } from '../../create-actions';
+import { settled } from '@/lib/settled';
 
 type EstimateKey = 'value' | 'timeCriticality' | 'risk' | 'size';
 
@@ -82,7 +83,7 @@ export function PromoteDialog({
   const submit = (): void => {
     if (title.trim() === '' || pending) return;
     startTransition(async () => {
-      const result = await promoteCapture({
+      const result = await settled(promoteCapture)({
         captureId,
         title: title.trim(),
         value: estimates.value,

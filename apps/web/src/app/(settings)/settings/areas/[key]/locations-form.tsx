@@ -6,6 +6,7 @@ import { useMemo, useState, useTransition } from 'react';
 import type { SettingsArea, TaskLocations } from '@/lib/contracts';
 import { INBOX_MAPPING_WARNING, locationKey, nameLocation } from '@/lib/settings-view';
 import { saveMappings } from '../../settings-actions';
+import { settled } from '@/lib/settled';
 
 interface Picked {
   readonly externalProjectId: string;
@@ -80,7 +81,7 @@ export function LocationsForm({
 
   const save = (): void => {
     startTransition(async () => {
-      const result = await saveMappings({
+      const result = await settled(saveMappings)({
         key: area.key,
         mappings: picked.map((entry) => ({
           ...entry,
