@@ -1,8 +1,8 @@
 diff --git a/dist/index.js b/dist/index.js
-index 02afcdebeefaecceb1d8d23b00b0950f5b8e5a31..516110b63ac0067f7202a2aba08ce3e26603def0 100644
+index 193ed79ed9c5479764df0066c328479485a53b0f..c5a8a84c8e95e6f9882b44d07753ee05beac323b 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -340,7 +340,7 @@ var SelectValue = /* @__PURE__ */ React.forwardRef(
+@@ -349,7 +349,7 @@ var SelectValue = /* @__PURE__ */ React.forwardRef(
          ...valueProps,
          asChild: showPlaceholder ? false : valueProps.asChild,
          ref: composedRefs,
@@ -11,7 +11,7 @@ index 02afcdebeefaecceb1d8d23b00b0950f5b8e5a31..516110b63ac0067f7202a2aba08ce3e2
          children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(React.Fragment, { children: showPlaceholder ? placeholder : children }, showPlaceholder ? "placeholder" : "value")
        }
      );
-@@ -1280,7 +1280,7 @@ var SelectBubbleInput = /* @__PURE__ */ React.forwardRef(
+@@ -1423,7 +1423,7 @@ var SelectBubbleInput = /* @__PURE__ */ React.forwardRef(
            }
          },
          ...props,
@@ -21,10 +21,10 @@ index 02afcdebeefaecceb1d8d23b00b0950f5b8e5a31..516110b63ac0067f7202a2aba08ce3e2
          defaultValue: selectValue,
          children: [
 diff --git a/dist/index.mjs b/dist/index.mjs
-index d6d1f8c5771f356a9c49c3adadffb7e495c4eac2..b533c902aee5852c11f913e7eb054364718fb43b 100644
+index 343067e516f86b0ddf67ca0771b065fd306295dc..e74e55bd4e681879ce70ece0126e21aa1d809c9b 100644
 --- a/dist/index.mjs
 +++ b/dist/index.mjs
-@@ -274,7 +274,7 @@ var SelectValue = /* @__PURE__ */ React.forwardRef(
+@@ -291,7 +291,7 @@ var SelectValue = /* @__PURE__ */ React.forwardRef(
          ...valueProps,
          asChild: showPlaceholder ? false : valueProps.asChild,
          ref: composedRefs,
@@ -33,7 +33,7 @@ index d6d1f8c5771f356a9c49c3adadffb7e495c4eac2..b533c902aee5852c11f913e7eb054364
          children: /* @__PURE__ */ jsx(React.Fragment, { children: showPlaceholder ? placeholder : children }, showPlaceholder ? "placeholder" : "value")
        }
      );
-@@ -1214,7 +1214,7 @@ var SelectBubbleInput = /* @__PURE__ */ React.forwardRef(
+@@ -1365,7 +1365,7 @@ var SelectBubbleInput = /* @__PURE__ */ React.forwardRef(
            }
          },
          ...props,
