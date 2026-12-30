@@ -836,16 +836,16 @@ describeOrSkip('the API against PostgreSQL', () => {
     it('leaves the status as it was when its event is refused, and the retry records the change', async () => {
       const id = fixtureId('init-007');
       const eventsRefused = async (): Promise<void> => {
-        await database.client`
+        await database.owner`
           create or replace function refuse_status_event() returns trigger
           language plpgsql as $$ begin raise exception 'event refused'; end $$`;
-        await database.client`
+        await database.owner`
           create trigger refuse_status_event before insert on event_log
           for each row execute function refuse_status_event()`;
       };
       const eventsAccepted = async (): Promise<void> => {
-        await database.client`drop trigger if exists refuse_status_event on event_log`;
-        await database.client`drop function if exists refuse_status_event()`;
+        await database.owner`drop trigger if exists refuse_status_event on event_log`;
+        await database.owner`drop function if exists refuse_status_event()`;
       };
       await eventsRefused();
       try {
