@@ -1,8 +1,8 @@
 diff --git a/dist/index.js b/dist/index.js
-index 234c58d20e36ff47913413306dc3fed53d50c81b..a36837beb888673363e94f1f9443262a51c49bc1 100644
+index 44dd6aadc4662e2eaf8eb7db6c2f75c86664c020..49cbfab2ed719c20696ae83791ea2f5a511984cc 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -263,7 +263,7 @@ var ToastViewport = /* @__PURE__ */ React.forwardRef(
+@@ -259,7 +259,7 @@ var ToastViewport = /* @__PURE__ */ React.forwardRef(
          "aria-label": label.replace("{hotkey}", hotkeyLabel),
          "data-radix-aria-hidden-exclude": "",
          tabIndex: -1,
@@ -12,10 +12,10 @@ index 234c58d20e36ff47913413306dc3fed53d50c81b..a36837beb888673363e94f1f9443262a
            hasToasts && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
              FocusProxy,
 diff --git a/dist/index.mjs b/dist/index.mjs
-index 17aba7e5f26007c04535010b7f3e227875b0ce24..a193ff4e3746948593c33cee34a2c372cee93b67 100644
+index f8b1ac9a77cb696bb62145e7569b8cca3afa9799..457d2f7cf0e72a6e2de77e7a6bf3cd3a0c857715 100644
 --- a/dist/index.mjs
 +++ b/dist/index.mjs
-@@ -218,7 +218,7 @@ var ToastViewport = /* @__PURE__ */ React.forwardRef(
+@@ -222,7 +222,7 @@ var ToastViewport = /* @__PURE__ */ React.forwardRef(
          "aria-label": label.replace("{hotkey}", hotkeyLabel),
          "data-radix-aria-hidden-exclude": "",
          tabIndex: -1,

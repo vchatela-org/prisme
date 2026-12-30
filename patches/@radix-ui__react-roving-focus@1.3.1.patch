@@ -1,26 +1,26 @@
 diff --git a/dist/index.js b/dist/index.js
-index 34a9243cb05e177b102f72f715a8b9af5cd9038d..fe99b2dcd18877997c1ef4627c917c126259f6dc 100644
+index 9356072f4ba965d71de1cdf1091da6131f870ddc..80652a2865f88558f7f39aeced37420d50dd1d66 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -139,7 +139,7 @@ var RovingFocusGroupImpl = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __na
+@@ -239,7 +239,7 @@ var RovingFocusGroupImpl = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __na
            "data-orientation": orientation,
            ...groupProps,
            ref: composedRefs,
 -          style: { outline: "none", ...props.style },
 +          className: [groupProps.className, "prisme-outline-none"].filter(Boolean).join(" "),
-           onMouseDown: (0, import_dom.composeEventHandlers)(props.onMouseDown, () => {
+           onMouseDownCapture: (0, import_dom.composeEventHandlers)(props.onMouseDownCapture, () => {
              isClickFocusRef.current = true;
            }),
 diff --git a/dist/index.mjs b/dist/index.mjs
-index e85eb5547d75a5c6b49a8222570fa1174b6037a4..8b2f30d9194b9f58067cb0a28ae94ea7d0fb154f 100644
+index 92b80645345f72dd7a41079f7f9da2e7071db5c3..4a26545cbf364478fc4f3b4ef25ccee91cc2808f 100644
 --- a/dist/index.mjs
 +++ b/dist/index.mjs
-@@ -101,7 +101,7 @@ var RovingFocusGroupImpl = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __na
+@@ -201,7 +201,7 @@ var RovingFocusGroupImpl = /* @__PURE__ */ React.forwardRef(/* @__PURE__ */ __na
            "data-orientation": orientation,
            ...groupProps,
            ref: composedRefs,
 -          style: { outline: "none", ...props.style },
 +          className: [groupProps.className, "prisme-outline-none"].filter(Boolean).join(" "),
-           onMouseDown: composeEventHandlers(props.onMouseDown, () => {
+           onMouseDownCapture: composeEventHandlers(props.onMouseDownCapture, () => {
              isClickFocusRef.current = true;
            }),

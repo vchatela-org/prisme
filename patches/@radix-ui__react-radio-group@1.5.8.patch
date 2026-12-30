@@ -1,8 +1,8 @@
 diff --git a/dist/index.js b/dist/index.js
-index 4121e82a1cb2f46bb378995056b10ac19bb27b32..ab786299c388176111b6c165526cb2556691e272 100644
+index 15694d20278a2a7821f9fd46fd3bd446b7fe81bc..977e00e01d09400b64ca7275145f29aeaab07f70 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -248,18 +248,7 @@ var RadioBubbleInput = /* @__PURE__ */ React.forwardRef(
+@@ -264,18 +264,7 @@ var RadioBubbleInput = /* @__PURE__ */ React.forwardRef(
              event.stopPropagation();
            }
          }),
@@ -23,10 +23,10 @@ index 4121e82a1cb2f46bb378995056b10ac19bb27b32..ab786299c388176111b6c165526cb255
      );
    }, "RadioBubbleInput")
 diff --git a/dist/index.mjs b/dist/index.mjs
-index 49c81326e726daed30eae076ccedc1c615a10cd3..2d4124770818448bbd9688babd28d1f8a548b32a 100644
+index 0b3afdde4df7610d410f540d4ad11aa3176159b1..62a0aeadeec010c91e1077f17fe809b36672d870 100644
 --- a/dist/index.mjs
 +++ b/dist/index.mjs
-@@ -202,18 +202,7 @@ var RadioBubbleInput = /* @__PURE__ */ React.forwardRef(
+@@ -223,18 +223,7 @@ var RadioBubbleInput = /* @__PURE__ */ React.forwardRef(
              event.stopPropagation();
            }
          }),

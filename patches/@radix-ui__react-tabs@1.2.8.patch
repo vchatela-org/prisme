@@ -1,8 +1,8 @@
 diff --git a/dist/index.js b/dist/index.js
-index a923aea2fbcdc14c899e76fdc875f88c1d02f941..7c32d51b559a4575d0ab0515adc85ff70de40059 100644
+index 8519c501ea7617f2d82e5e9f301344991b6c7796..f902868a76a59952550c4e623299ea3dfe71e05c 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -219,10 +219,10 @@ var TabsContent = /* @__PURE__ */ React.forwardRef(
+@@ -263,10 +263,10 @@ var TabsContent = /* @__PURE__ */ React.forwardRef(
          tabIndex: 0,
          ...contentProps,
          ref: forwardedRef,
@@ -18,10 +18,10 @@ index a923aea2fbcdc14c899e76fdc875f88c1d02f941..7c32d51b559a4575d0ab0515adc85ff7
        }
      ) });
 diff --git a/dist/index.mjs b/dist/index.mjs
-index d081fe5e05a6c684ee02b46d863981d93a49b8db..57d4241a11486cb5cdf9101b85a9bac3cd6749d4 100644
+index 105d8d49dd9c076109ab451025c4f7feeb69626c..281a30cdfb1a5801886a87b34248d6e64b68e291 100644
 --- a/dist/index.mjs
 +++ b/dist/index.mjs
-@@ -177,10 +177,10 @@ var TabsContent = /* @__PURE__ */ React.forwardRef(
+@@ -221,10 +221,10 @@ var TabsContent = /* @__PURE__ */ React.forwardRef(
          tabIndex: 0,
          ...contentProps,
          ref: forwardedRef,
