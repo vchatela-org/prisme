@@ -48,6 +48,23 @@ Read each pull request's comments. A comment carrying
 means an earlier run stopped there for a reason already written on the pull request. Skip it unless
 `--force`.
 
+**Then look for the bump that has no pull request.** The list above holds only what Dependabot managed
+to open. When it cannot resolve an update, the only trace is a failed run on `main`:
+
+```sh
+gh run list --workflow "Dependabot Updates" --limit 20 \
+  --json databaseId,displayTitle,conclusion,createdAt \
+  --jq '.[] | select(.conclusion=="failure") | [.databaseId,.displayTitle,.createdAt] | @tsv'
+gh run view <id> --log-failed | grep -A3 'Error Type'   # the dependency and the reason
+```
+
+Ignore a failure that a later run of the same ecosystem has cleared. The known case is `radix-ui`: its
+update leaves the five `patchedDependencies` pins without a package to apply to, so it is integrated by
+hand, in its own pull request, with the patches regenerated
+([precedent](https://github.com/vchatela-org/prisme/pull/276)). A failure that needs a decision instead
+goes in the report as a park does. The failed run also sits on the commit it ran on, where `/release`
+§1 reads it as a red `main`.
+
 `mergeable` reading `UNKNOWN` is GitHub computing it, not a conflict — re-read in a moment rather
 than reporting it as one.
 

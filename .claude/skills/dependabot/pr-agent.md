@@ -38,7 +38,12 @@ git worktree remove --force "$wt" 2>/dev/null || true
 git branch -D "dep-$n" 2>/dev/null || true
 git worktree add -B "dep-$n" "$wt" "origin/$branch"
 cd "$wt"
+cp -n "$(git rev-parse --path-format=absolute --git-common-dir)/../.github/privacy-denylist.local.txt" .github/
 ```
+
+The last line matters because the instance's own deny-list is gitignored, so a new worktree does not
+have it, and a scan without it reports `clean` on the public patterns alone
+([`docs/17-privacy.md`](../../../docs/17-privacy.md) §3).
 
 Sibling worktrees are this repository's convention, and the location is load-bearing rather than
 tidiness. **A worktree nested inside the repository is a trap**: Node resolves `node_modules` by
@@ -165,7 +170,7 @@ docker compose up -d postgres            # if postgres is not already up
 export PRISME_TEST_DATABASE_URL=postgres://prisme_app:prisme@127.0.0.1:5432/prisme_test
 export PRISME_TEST_MIGRATION_DATABASE_URL=postgres://prisme_migrate:prisme@127.0.0.1:5432/prisme_test
 
-./scripts/privacy-scan.sh
+./scripts/privacy-scan.sh --require-local
 pnpm typecheck
 pnpm test
 pnpm build
