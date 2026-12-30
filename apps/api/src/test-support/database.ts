@@ -78,6 +78,13 @@ export const describeWithDatabase: 'run' | 'skip' = (() => {
 
 export interface TestDatabase {
   readonly client: postgres.Sql;
+  /**
+   * The schema owner's connection, for a test that needs DDL — a trigger that
+   * makes a write fail, say. The application role cannot run DDL, so doing it
+   * through `client` passes in CI, which has one role, and fails wherever the
+   * roles are split. Never for the behaviour under test.
+   */
+  readonly owner: postgres.Sql;
   /** Empty every table, leaving the schema. Between tests, not between suites. */
   truncate(): Promise<void>;
   close(): Promise<void>;
@@ -221,6 +228,7 @@ export async function openTestDatabase(): Promise<TestDatabase> {
 
   return {
     client: handle.client,
+    owner,
     async truncate(): Promise<void> {
       /*
        * `truncate`, as the schema owner — and both halves of that are the
