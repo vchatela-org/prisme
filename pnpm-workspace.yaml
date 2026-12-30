@@ -30,13 +30,6 @@ overrides:
   # spawning). eslint and typescript-eslint still ask for ^7.0.x; 7.1.0 is
   # the first patched version. Dev-only — nothing in an image runs it.
   cross-spawn: '>=7.1.0 <8.0.0'
-  # GHSA-cf2h-pxjq-68xw (high, quadratic compile time) and
-  # GHSA-g3hv-75wg-m249 (moderate, DoS via globparts amplification). Every
-  # parent — eslint, @eslint/config-array,
-  # @typescript-eslint/typescript-estree — still asks for an earlier 10.x/11.x,
-  # and 11.0.7 is the first patched version for the newer advisory. Lint,
-  # typecheck, test and build are green with it; delete once a parent admits 11.
-  minimatch: '>=11.0.7'
 
 patchedDependencies:
   '@radix-ui/react-radio-group@1.5.8': patches/@radix-ui__react-radio-group@1.5.8.patch
